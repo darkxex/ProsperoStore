@@ -749,20 +749,15 @@ void Screen::rebuild()
         if (std::any_of(all.begin(), all.end(), [&](auto index) { return fresh(apps_[index]); }))
         {
             shelf("New in the catalog", fresh, 2);
-            // The other shelf leaves out the apps that one shows.
-            std::vector<std::string> shown_new;
-            for (int k = 0; k < shelves_.back().count; ++k)
-                shown_new.push_back(
-                    apps_[visible_[static_cast<std::size_t>(shelves_.back().start + k)]].title_id);
+            // An app can sit on both shelves: a new app that already has a newer release is
+            // also an update.
             shelf(
                 "Recently updated",
                 [&](const App &a)
                 {
                     // An update is a release published after the catalog listed the app; an edit to
                     // the listing (a new category, a corrected description) is not.
-                    return current(a) && renewed(a) &&
-                           std::find(shown_new.begin(), shown_new.end(), a.title_id) ==
-                               shown_new.end();
+                    return current(a) && renewed(a);
                 },
                 1);
         }
