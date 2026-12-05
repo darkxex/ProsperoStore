@@ -21,6 +21,11 @@ class Backdrops
     bool cached(const Entry &entry, hui::Image &out) const;
     // Checks, decodes and keeps a downloaded file. False: it is not the listed picture.
     bool store(const Entry &entry, std::string_view encoded, hui::Image &out) const;
+    // A file for the picture is in the cache (not read or checked: cached() does that).
+    bool has(const Entry &entry) const;
+    // Checks and keeps a downloaded file without decoding it, to have it ready for later. False:
+    // it is not the listed picture, or the cache is unavailable.
+    bool keep(const Entry &entry, std::string_view encoded) const;
 
   private:
     std::string root_;

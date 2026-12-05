@@ -189,6 +189,10 @@ class Screen
     // The app whose own picture the catalog should be asked for: the one in focus for a moment, or
     // open. The frame loop hands it to the service and clears it.
     std::string pending_backdrop;
+    // The apps whose pictures to keep ready on disk: the open section's first, then the others in
+    // the order of the sections. Set when it changes; the frame loop hands it to the service.
+    std::vector<std::string> pending_backdrops;
+    bool backdrops_changed = false;
     // The system refused to open pending_browser_url: for a discussion the code is the way (the
     // page shows it), for anything else a notice says so.
     void browser_failed();
@@ -498,6 +502,8 @@ class Screen
     int detail_tab_ = tab_about;
     std::string detail_tab_app_; // the app whose tab is shown: another app opens at the first
     void select_tab(int tab);
+    std::vector<std::string> backdrops_sent_;
+    int backdrops_section_ = -1;  // the section the list was made for; -1: make it again
     float backdrop_dwell_ = 0.0f; // how long the stage has shown the same app
     std::string backdrop_asked_;  // the app whose picture was asked for while it stayed in focus
     float tab_strip_ = -1.0f; // the height the article gave to the tabs when it was last laid out

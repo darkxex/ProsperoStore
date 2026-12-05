@@ -37,4 +37,19 @@ bool Backdrops::store(const Entry &entry, std::string_view encoded, hui::Image &
         (void)hui::save::write_atomic(root_ + "/" + name, encoded);
     return true;
 }
+bool Backdrops::has(const Entry &entry) const
+{
+    const auto name = key(entry);
+    std::string unused;
+    // Its size is enough to know: a file that is not the picture fails cached() and is replaced.
+    return !root_.empty() && !name.empty() &&
+           hui::save::read_file(root_ + "/" + name, &unused, kLimit) && !unused.empty();
+}
+bool Backdrops::keep(const Entry &entry, std::string_view encoded) const
+{
+    const auto name = key(entry);
+    return !root_.empty() && !name.empty() && encoded.size() <= kLimit && sha256(encoded) == name &&
+           hui::save::ensure_directory(root_) &&
+           hui::save::write_atomic(root_ + "/" + name, encoded).empty();
+}
 } // namespace store::catalog

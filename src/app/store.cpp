@@ -1027,6 +1027,7 @@ void Screen::set_catalog(std::vector<App> apps, std::string status, bool current
     const auto previous = focused() ? focused()->title_id : std::string{};
     const auto shown = details_ ? previous : std::string{};
     apps_ = std::move(apps);
+    backdrops_section_ = -1; // the pictures to keep ready are listed again
     catalog_current_ = current;
     for (auto &app : apps_)
     {
@@ -2309,11 +2310,41 @@ void Screen::update(const InputFrame &raw, float dt, ui::Feedback &feedback)
     // the focus has stayed a moment (moving along a row asks for nothing), at once when its page
     // is open.
     backdrop_dwell_ += dt;
+    // The pictures to keep ready: every section's, the open one's first.
+    if (!visible_.empty() && backdrops_section_ != section_)
+    {
+        backdrops_section_ = section_;
+        std::vector<std::string> wanted;
+        std::vector<int> order{section_};
+        for (int section = 0; section < kSections; ++section)
+            if (section != section_)
+                order.push_back(section);
+        const auto add = [&](const App &app)
+        {
+            if (app.backdrop && !app.local_only &&
+                std::find(wanted.begin(), wanted.end(), app.title_id) == wanted.end())
+                wanted.push_back(app.title_id);
+        };
+        // The open section as it is on screen (Discover's shelves one after another), then the
+        // others in the order of the sections.
+        for (const auto index : visible_)
+            add(apps_[index]);
+        for (const int section : order)
+            for (const auto &app : apps_)
+                if (in_section(app, section))
+                    add(app);
+        if (wanted != backdrops_sent_)
+        {
+            backdrops_sent_ = wanted;
+            pending_backdrops = std::move(wanted);
+            backdrops_changed = true;
+        }
+    }
     if (stage_ >= 0)
     {
         const App &shown_app = apps_[static_cast<std::size_t>(stage_)];
         if (shown_app.backdrop && (!shown_app.background || shown_app.ambient) &&
-            backdrop_asked_ != shown_app.title_id && (details_ || backdrop_dwell_ >= 0.35f))
+            backdrop_asked_ != shown_app.title_id && (details_ || backdrop_dwell_ >= 0.2f))
         {
             pending_backdrop = shown_app.title_id;
             backdrop_asked_ = shown_app.title_id;
@@ -3842,8 +3873,13 @@ void Screen::draw_page(const ui::Fonts &fonts, std::uint32_t glass)
     const float veil = tween::smoothstep(t);
     if (app.background)
     {
-        draw_art(scene, index, lerp(from, full, open), tween::clamp01(t * 6.0f),
-                 tween::lerp(kTileRadius, 0.0f, open));
+        // The picture fades out toward its foot, so a solid dark base goes under it: the home
+        // page behind this one must not show through.
+        const Rect art_rect = lerp(from, full, open);
+        const float art_alpha = tween::clamp01(t * 6.0f);
+        const float art_radius = tween::lerp(kTileRadius, 0.0f, open);
+        scene.rounded_rect(art_rect, art_radius, kDeep.with_alpha(art_alpha));
+        draw_art(scene, index, art_rect, art_alpha, art_radius);
         scene.gradient_rect_h({0, 0, 1460.0f, kHeight}, 0, kDeep.with_alpha(0.95f * veil),
                               kDeep.with_alpha(0.0f));
         scene.gradient_rect({0, 520.0f, kWidth, 560.0f}, 0, kDeep.with_alpha(0.0f),
