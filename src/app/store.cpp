@@ -115,6 +115,7 @@ constexpr float kGridTileH = kGridTileW * 9.0f / 16.0f;
 constexpr float kHeaderY =
     176.0f; // the section title's baseline, above where the tiles are clipped
 constexpr float kGridTop = 248.0f;
+constexpr float kJobCardWidth = 520.0f; // the download card at the top right
 constexpr float kRowPitch = kGridTileH + 32.0f;
 constexpr float kViewBottom = 984.0f; // tiles end above the hint row
 constexpr float kFadeFoot = 44.0f;
@@ -1768,6 +1769,20 @@ void Screen::update_page(const InputFrame &input, ui::Feedback &feedback)
         if (input.is_pressed(hold_.style.action))
             return; // the hold has begun, or a tap shows "Hold to uninstall"
     }
+    // Cancelling a download is Square, not Cross, so a press meant for something else cannot
+    // end it by accident; Cross does nothing while the app is being worked on.
+    if (state.primary == Order::Kind::cancel)
+    {
+        if (state.armed && input.is_pressed(Action::west))
+        {
+            press_.trigger();
+            feedback.play(audio::Cue::select);
+            order(shown, Order::Kind::cancel);
+            return;
+        }
+        if (input.is_pressed(Action::confirm))
+            return;
+    }
     if (input.is_pressed(Action::confirm) && state.primary != Order::Kind::none)
     {
         if (!state.armed)
@@ -2582,6 +2597,13 @@ void Screen::draw_stage(const ui::Fonts &fonts)
 void Screen::draw_sort_label(const ui::Fonts &fonts, float right, float y)
 {
     auto &list = scene_;
+    // The download card sits over the right end of the header while the installer works (see
+    // draw_job_card): the sorting is said to its left so the card never covers it.
+    float progress = -1.0f;
+    const char *phase = "";
+    if (const App *busy = busy_app(progress, phase);
+        busy && !panel_ && 1.0f - (focused() == busy ? page_.value : 0.0f) > 0.01f)
+        right = std::min(right, kRight - kJobCardWidth - 24.0f);
     const std::string_view sort_name = tr(sort_ == Sort::name         ? "Name"
                                           : sort_ == Sort::released   ? "Newest release"
                                           : sort_ == Sort::liked      ? "Most liked"
@@ -3296,7 +3318,7 @@ void Screen::draw_job_card(const ui::Fonts &fonts, std::uint32_t glass)
     if (alpha <= 0.01f)
         return;
     auto &list = overlay_;
-    const Rect card{kRight - 520.0f, 112.0f, 520.0f, 112.0f};
+    const Rect card{kRight - kJobCardWidth, 112.0f, kJobCardWidth, 112.0f};
     list.push_opacity(alpha);
     list.shadow({card.x, card.y + 14.0f, card.w, card.h}, 24, 40, kBlack.with_alpha(0.45f));
     list.glass(glass, card, 24, kWhite);
@@ -3503,7 +3525,9 @@ void Screen::draw_action_box(const ui::Fonts &fonts, std::uint32_t glass, const 
             tw = fonts.semibold.measure(label, label_size);
         }
         ui::draw_button(list, fonts, filled ? ui::GlyphStyle::light() : ui::GlyphStyle::dark(),
-                        ui::Button::cross, button.cx() - tw * 0.5f - 22.0f, button.cy(), 32);
+                        state.primary == Order::Kind::cancel ? ui::Button::square
+                                                             : ui::Button::cross,
+                        button.cx() - tw * 0.5f - 22.0f, button.cy(), 32);
         ui::text(list, fonts.semibold, label, button.cx() + 22.0f, centred(button.cy(), label_size),
                  label_size,
                  destructive ? kInk.with_alpha(0.86f)
@@ -3920,21 +3944,20 @@ void Screen::draw(gfx::Renderer &renderer, const ui::Fonts &fonts)
         home[homes++] = {ui::Button::cross, i18n::trc("Details")};
     home[homes++] = {all ? ui::Button::square : ui::Button::triangle,
                      i18n::trc(all ? "Update all" : "Search")};
-    if (!discover())
-        home[homes++] = {ui::Button::right_stick, i18n::trc("Sort")};
+    // L1 / R1 (the sections) and R3 (the sorting) are drawn where they act, at the top of the
+    // page, so the row does not say them again.
     if (categories_here().size() >= 2)
         home[homes++] = {ui::Button::l2, i18n::trc("Category"), ui::Button::r2};
     if (!all)
         home[homes++] = {ui::Button::square, i18n::trc("Downloads")};
-    home[homes++] = {ui::Button::l1, i18n::trc("Sections"), ui::Button::r1};
     home[homes++] = {ui::Button::options, i18n::trc("Settings")};
     if (!developer_.empty())
         home[homes++] = {ui::Button::circle, i18n::trc("All apps")};
     else
         home[homes++] = {ui::Button::circle, i18n::trc("Hold to close")};
     // The row must fit between the margins in every language: when it doesn't, the hints a
-    // player finds by themselves go first (sorting, then categories, then Downloads).
-    for (const ui::Button spare : {ui::Button::right_stick, ui::Button::l2, ui::Button::square})
+    // player finds by themselves go first (categories, then Downloads).
+    for (const ui::Button spare : {ui::Button::l2, ui::Button::square})
     {
         if (ui::measure_hints(fonts, home, homes) <= kWidth - 2.0f * kMargin)
             break;
@@ -3952,7 +3975,9 @@ void Screen::draw(gfx::Renderer &renderer, const ui::Fonts &fonts)
     ui::Hint detail[8];
     int details = 0;
     if (state.armed)
-        detail[details++] = {ui::Button::cross, state.label.c_str()};
+        detail[details++] = {state.primary == Order::Kind::cancel ? ui::Button::square
+                                                                  : ui::Button::cross,
+                             state.label.c_str()};
     if (state.uninstall && installer_ && guard_ && !state.busy)
         detail[details++] = {ui::Button::square, i18n::trc("Uninstall")};
     // With comments on the page R2 jumps to them; the row then has no room to also say that
@@ -4507,7 +4532,7 @@ void Screen::update_panel(const InputFrame &input, ui::Feedback &feedback)
             queue_first_ = std::clamp(queue_first_, next - (kQueueRows - 1), next);
             feedback.play(audio::Cue::focus);
         }
-        else if (input.is_pressed(Action::confirm) && count)
+        else if (input.is_pressed(Action::west) && count)
         {
             pending_order = {};
             pending_order.kind = Order::Kind::cancel;
@@ -5169,7 +5194,7 @@ void Screen::draw_panel(const ui::Fonts &fonts, std::uint32_t glass)
         ui::Canvas canvas{list, fonts, glass, time_};
         about_.draw(canvas);
     }
-    const ui::Hint queue[] = {{ui::Button::cross, i18n::trc("Cancel")},
+    const ui::Hint queue[] = {{ui::Button::square, i18n::trc("Cancel")},
                               {ui::Button::l1, i18n::trc("Rooms"), ui::Button::r1},
                               {ui::Button::circle, i18n::trc("Close")}};
     const ui::Hint change[] = {{ui::Button::cross, i18n::trc("Change")},
