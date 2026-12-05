@@ -395,6 +395,20 @@ Mark mark(const App &app)
     return {};
 }
 
+// The app's source repository, when it is on a host the catalog knows (the address was checked
+// when the details were read): what L3 opens. Empty otherwise.
+std::string_view source_link(const App &app)
+{
+    if (!app.detail)
+        return {};
+    const std::string_view source = app.detail->source;
+    for (const std::string_view site :
+         {"https://github.com/", "https://gitlab.com/", "https://codeberg.org/"})
+        if (source.starts_with(site) && source.size() > site.size())
+            return source;
+    return {};
+}
+
 ui::Theme farlight_theme()
 {
     ui::Theme theme = ui::themes()[0];
@@ -1937,10 +1951,13 @@ void Screen::update_page(const InputFrame &input, ui::Feedback &feedback)
         open_developer(developer_key(shown), shown.author);
         feedback.play(audio::Cue::select);
     }
-    else if (input.is_pressed(Action::l3) && shown.detail && !shown.detail->page.empty())
+    else if (input.is_pressed(Action::l3) && shown.detail &&
+             (!source_link(shown).empty() || !shown.detail->page.empty()))
     {
-        // The app's page and source, in the browser instead of through a QR code.
-        pending_browser_url = shown.detail->page;
+        // The app's repository (its GitHub), else its catalog page, in the browser instead of
+        // through a QR code.
+        pending_browser_url =
+            source_link(shown).empty() ? shown.detail->page : std::string(source_link(shown));
         feedback.play(audio::Cue::open);
     }
     else if (comments_block_ >= 0 &&
@@ -4197,7 +4214,7 @@ void Screen::draw(gfx::Renderer &renderer, const ui::Fonts &fonts)
         detail[details++] = {ui::Button::dpad,
                              i18n::trc(detail_tabs_.size() > 1 ? "Scroll and tabs" : "Scroll")};
     if (jump)
-        detail[details++] = {ui::Button::r2, i18n::trc(at_comments_ ? "First tab" : "Comments")};
+        detail[details++] = {ui::Button::r2, i18n::trc(at_comments_ ? "Description" : "Comments")};
     if (focused() && !focused()->local_only)
         detail[details++] = {ui::Button::triangle, i18n::trc("Refresh")};
     if (focused() && !focused()->local_only && !focused()->author.empty())
@@ -4205,9 +4222,11 @@ void Screen::draw(gfx::Renderer &renderer, const ui::Fonts &fonts)
     if (focused() && !discussion_of(*focused()).empty())
         detail[details++] = {ui::Button::touchpad, i18n::trc("Like or comment")};
     // The page opens in the browser too, when the row has the room for it.
-    if (focused() && focused()->detail && !focused()->detail->page.empty())
+    if (focused() && focused()->detail &&
+        (!source_link(*focused()).empty() || !focused()->detail->page.empty()))
     {
-        detail[details] = {ui::Button::left_stick, i18n::trc("Open page")};
+        const bool github = source_link(*focused()).starts_with("https://github.com/");
+        detail[details] = {ui::Button::left_stick, i18n::trc(github ? "Open GitHub" : "Open page")};
         detail[details + 1] = {ui::Button::circle, i18n::trc("Back")};
         if (ui::measure_hints(fonts, detail, details + 2) <= kWidth - 2.0f * kMargin)
             ++details;
