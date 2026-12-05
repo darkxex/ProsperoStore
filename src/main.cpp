@@ -687,8 +687,6 @@ int main()
         }
         if (!screen.pending_backdrop.empty() && service.request_backdrop(screen.pending_backdrop))
             screen.pending_backdrop.clear();
-        if (screen.backdrops_changed && service.request_backdrops(screen.pending_backdrops))
-            screen.backdrops_changed = false;
         if (!screen.pending_browser_url.empty())
         {
             // "Open page" (L3): the app's page in the console's browser.

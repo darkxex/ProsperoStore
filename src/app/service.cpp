@@ -120,16 +120,6 @@ bool Service::request_backdrop(const std::string &id)
     backdrop_id_ = id;
     return true;
 }
-bool Service::request_backdrops(const std::vector<std::string> &ids)
-{
-    if (ids.size() > 512)
-        return false;
-    std::unique_lock lock(mutex_, std::try_to_lock);
-    if (!lock.owns_lock())
-        return false;
-    backdrop_queue_ = ids;
-    return true;
-}
 void Service::publish(Update update)
 {
     // Backpressure stays on workers; never drop an image the screen is waiting for.
@@ -1233,35 +1223,7 @@ void Service::load_icons()
                     failed_backdrops.insert(picture);
             }
             else
-            {
-                // Nothing is wanted now: keep the next listed picture ready on disk, unless an
-                // app is being installed (its download comes first).
-                catalog::Entry next;
-                bool next_online = false;
-                {
-                    std::lock_guard lock(mutex_);
-                    next_online = online_ && job_id_.empty();
-                    while (next_online && !backdrop_queue_.empty() && next.id.empty())
-                    {
-                        const auto found =
-                            std::find_if(entries_.begin(), entries_.end(), [&](const auto &item)
-                                         { return item.id == backdrop_queue_.front(); });
-                        if (found != entries_.end() &&
-                            !failed_backdrops.contains(catalog::Backdrops::key(*found)))
-                            next = *found;
-                        backdrop_queue_.erase(backdrop_queue_.begin());
-                    }
-                }
-                if (!next.id.empty() && !pictures.has(next))
-                {
-                    std::string encoded;
-                    const auto response = net::fetch(next.backdrop, net::Purpose::catalog, 8u << 20,
-                                                     encoded, icon_control_);
-                    if (!response.ok() || !pictures.keep(next, encoded))
-                        failed_backdrops.insert(catalog::Backdrops::key(next));
-                }
-                hui::sys::sleep_us(next.id.empty() ? 10000 : 30000);
-            }
+                hui::sys::sleep_us(10000);
         }
     }
 }
