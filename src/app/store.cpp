@@ -2694,12 +2694,15 @@ void Screen::draw_sort_label(const ui::Fonts &fonts, float right, float y)
                               kInk.with_alpha(0.6f), gfx::Align::right);
     ui::draw_button(list, fonts, ui::GlyphStyle::dark(), ui::Button::right_stick,
                     right - tw - 46.0f, y - 8.0f, 30);
-    // L3, beside it: the grid as a list, and back.
-    const float view_right = right - tw - 46.0f - 40.0f;
-    const float view_w = ui::text(list, fonts.regular, tr("View"), view_right, y, 22,
+    // L3, on the line above it: the grid as a list, and back. Where that line would fall on the
+    // top bar (a developer's page, its code taking the room) it goes to the left of it instead.
+    const bool above = y - 38.0f >= 120.0f;
+    const float view_y = above ? y - 38.0f : y;
+    const float view_right = above ? right : right - tw - 46.0f - 40.0f;
+    const float view_w = ui::text(list, fonts.regular, tr("View"), view_right, view_y, 22,
                                   kInk.with_alpha(0.6f), gfx::Align::right);
     ui::draw_button(list, fonts, ui::GlyphStyle::dark(), ui::Button::left_stick,
-                    view_right - view_w - 46.0f, y - 8.0f, 30);
+                    view_right - view_w - 46.0f, view_y - 8.0f, 30);
 }
 
 // The other sections: a big title, its count and the order, over the
