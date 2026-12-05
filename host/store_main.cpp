@@ -618,7 +618,8 @@ static void check_likes_and_comments()
         assert(order(screen) == by_name); // round the three orders, back to names
         assert(screen.open_app(a.title_id));
         screen.update(touch, 1.0f / 60.0f, quiet);
-        assert(!screen.discussion_open() && screen.pending_discussion_link.empty());
+        assert(!screen.discussion_open() && screen.pending_discussion_link.empty() &&
+               screen.pending_browser_url.empty());
     }
     Screen screen;
     screen.set_console_language(hui::sys::language_id());
@@ -650,12 +651,17 @@ static void check_likes_and_comments()
     assert(screen.open_app(a.title_id));
     screen.pending_detail.clear();
     screen.update(touch, 1.0f / 60.0f, quiet);
+    assert(!screen.discussion_open() && screen.pending_browser_url == base + "1");
+    screen.pending_browser_url.clear();
+    screen.browser_failed(); // the system refused: the code is the way
     assert(screen.discussion_open() && screen.pending_discussion_link == base + "1");
     screen.pending_discussion_link.clear();
     screen.set_discussion_qr(base + "1", 1, 180);
     screen.update(back, 1.0f / 60.0f, quiet);
     assert(!screen.discussion_open() && screen.page_open());
     screen.update(touch, 1.0f / 60.0f, quiet);
+    screen.pending_browser_url.clear();
+    screen.browser_failed();
     assert(screen.discussion_open() && screen.pending_discussion_link.empty()); // made once
     screen.update(touch, 1.0f / 60.0f, quiet);
     assert(!screen.discussion_open());
@@ -686,15 +692,16 @@ static void check_likes_and_comments()
     screen.update(jump_back, 1.0f / 60.0f, quiet);
     assert(!screen.at_comments() && screen.page_open());
     screen.update(touch, 1.0f / 60.0f, quiet);
-    assert(screen.pending_discussion_link == base + "11");
-    screen.pending_discussion_link.clear();
+    assert(screen.pending_browser_url == base + "11");
+    screen.pending_browser_url.clear();
     screen.update(back, 1.0f / 60.0f, quiet);
     screen.update(back, 1.0f / 60.0f, quiet);
     assert(!screen.page_open());
     assert(screen.open_app(c.title_id));
     screen.pending_detail.clear();
     screen.update(touch, 1.0f / 60.0f, quiet);
-    assert(!screen.discussion_open() && screen.pending_discussion_link.empty());
+    assert(!screen.discussion_open() && screen.pending_discussion_link.empty() &&
+           screen.pending_browser_url.empty());
     screen.update(back, 1.0f / 60.0f, quiet);
     // Settings: the sixth row switches it. Off forgets everything at once.
     screen.open_panel(1);
@@ -1029,6 +1036,7 @@ int main(int argc, char **argv)
                         hui::InputFrame touch;
                         touch.pressed = hui::action_bit(hui::Action::touch);
                         screen.update(touch, 1.0f / 60.0f, feedback);
+                        screen.browser_failed(); // the host has no browser: show the code
                         const std::string link = screen.pending_discussion_link;
                         assert(store::social::discussion_url(link) && hui::encode_qr(link, qr));
                         screen.pending_discussion_link.clear();

@@ -185,6 +185,9 @@ class Screen
     // "Open page" on an app's page (L3): the address the frame loop opens in the console's
     // browser, the one the page's QR code holds.
     std::string pending_browser_url;
+    // The system refused to open pending_browser_url: for a discussion the code is the way (the
+    // page shows it), for anything else a notice says so.
+    void browser_failed();
     void set_discussion_qr(std::string link, std::uint32_t texture, int width)
     {
         discussion_qr_link_ = std::move(link);
@@ -498,6 +501,7 @@ class Screen
     bool discussion_ = false;
     hui::tween::Spring discussion_value_;
     std::string discussion_link_, discussion_name_, discussion_qr_link_;
+    bool browser_is_discussion_ = false; // what pending_browser_url held when it was asked
     std::uint32_t discussion_qr_ = 0;
     int discussion_qr_width_ = 0;
 

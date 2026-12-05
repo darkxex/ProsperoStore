@@ -901,6 +901,18 @@ void Screen::set_likes(social::Index likes)
     rebuild_in_place();
 }
 
+void Screen::browser_failed()
+{
+    if (browser_is_discussion_ && !discussion_link_.empty())
+    {
+        discussion_ = true;
+        if (discussion_link_ != discussion_qr_link_)
+            pending_discussion_link = discussion_link_;
+        return;
+    }
+    notify(trs("Could not open the browser"), trs("Scan the code under the app instead."));
+}
+
 void Screen::set_comments(const std::string &id, social::Thread thread)
 {
     if (!settings_.show_comments)
@@ -1953,6 +1965,7 @@ void Screen::update_page(const InputFrame &input, ui::Feedback &feedback)
         // The app's repository (its GitHub), else its catalog page, in the browser instead of
         // through a QR code.
         pending_browser_url = std::string(app_link(shown));
+        browser_is_discussion_ = false;
         feedback.play(audio::Cue::open);
     }
     else if (comments_block_ >= 0 &&
@@ -1968,12 +1981,12 @@ void Screen::update_page(const InputFrame &input, ui::Feedback &feedback)
     }
     else if (input.is_pressed(Action::touch) && !discussion_of(shown).empty())
     {
-        // Like or comment: on GitHub, from a phone. The store only shows the way there.
+        // Comment: the app's discussion on GitHub, in the browser. If the system will not open
+        // it, browser_failed() shows its code to scan instead.
         discussion_link_ = discussion_of(shown);
         discussion_name_ = shown.name;
-        discussion_ = true;
-        if (discussion_link_ != discussion_qr_link_)
-            pending_discussion_link = discussion_link_;
+        pending_browser_url = discussion_link_;
+        browser_is_discussion_ = true;
         feedback.play(audio::Cue::open);
     }
     else if ((input.nav == Direction::left || input.nav == Direction::right) &&

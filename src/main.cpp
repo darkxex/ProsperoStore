@@ -648,8 +648,7 @@ int main()
             const std::string url = std::move(screen.pending_browser_url);
             screen.pending_browser_url.clear();
             if (!hui::sys::open_browser(url.c_str()))
-                screen.notify(store::i18n::trs("Could not open the browser"),
-                              store::i18n::trs("Scan the code under the app instead."));
+                screen.browser_failed();
         }
         if (!screen.pending_discussion_link.empty())
         {
