@@ -32,6 +32,10 @@ bool update_available(std::string_view installed, std::string_view available);
 inline constexpr std::string_view kApi = "https://prosperostore.net/api/v1/";
 inline constexpr std::string_view kApiMirror = "https://darkxex.github.io/ps5-homebrew-catalog/";
 bool api_url(std::string_view url);
+struct Entry;
+// The app's source repository when it is on a host the catalog knows (GitHub, GitLab, Codeberg):
+// what the app's page opens and its QR code holds. Empty otherwise.
+std::string_view source_link(const Entry &entry);
 // Where the store looks for its own newest release when the catalog can't be reached: GitHub's
 // answer for the project's latest published release, and nowhere it redirects to.
 inline constexpr std::string_view kSelfReleaseApi =

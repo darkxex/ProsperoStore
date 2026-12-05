@@ -1015,6 +1015,9 @@ const Row kStrings[] = {
       "Hızlı güncelleme ayarlarınızı ve diğer dosyalarınızı korur. Temiz kurulum klasörün tamamını "
       "değiştirir.",
       "快速更新会保留你的设置和其他文件。全新安装会替换整个文件夹。"}},
+    {{"Scan for its GitHub", "Escanea para ver su GitHub", "Scannez pour voir son GitHub",
+      "Escaneie para ver o GitHub", "GitHubを見るにはスキャン", "Scannen für das GitHub",
+      "Scan voor de GitHub", "GitHub sayfası için tarayın", "扫描查看其 GitHub"}},
     {{"Scan the code under the app instead.", "Escanea en su lugar el código bajo la app.",
       "Scannez plutôt le code sous l'app.", "Escaneie o código abaixo do app.",
       "代わりにアプリの下のコードをスキャンしてください。",

@@ -395,18 +395,15 @@ Mark mark(const App &app)
     return {};
 }
 
-// The app's source repository, when it is on a host the catalog knows (the address was checked
-// when the details were read): what L3 opens. Empty otherwise.
-std::string_view source_link(const App &app)
+// What the app's page opens and its QR code holds: its source repository when it has one on a
+// known host (its GitHub), else its catalog page. Empty when it has neither.
+std::string_view app_link(const App &app)
 {
     if (!app.detail)
         return {};
-    const std::string_view source = app.detail->source;
-    for (const std::string_view site :
-         {"https://github.com/", "https://gitlab.com/", "https://codeberg.org/"})
-        if (source.starts_with(site) && source.size() > site.size())
-            return source;
-    return {};
+    if (const auto source = catalog::source_link(*app.detail); !source.empty())
+        return source;
+    return app.detail->page;
 }
 
 ui::Theme farlight_theme()
@@ -1951,13 +1948,11 @@ void Screen::update_page(const InputFrame &input, ui::Feedback &feedback)
         open_developer(developer_key(shown), shown.author);
         feedback.play(audio::Cue::select);
     }
-    else if (input.is_pressed(Action::l3) && shown.detail &&
-             (!source_link(shown).empty() || !shown.detail->page.empty()))
+    else if (input.is_pressed(Action::l3) && !app_link(shown).empty())
     {
         // The app's repository (its GitHub), else its catalog page, in the browser instead of
         // through a QR code.
-        pending_browser_url =
-            source_link(shown).empty() ? shown.detail->page : std::string(source_link(shown));
+        pending_browser_url = std::string(app_link(shown));
         feedback.play(audio::Cue::open);
     }
     else if (comments_block_ >= 0 &&
@@ -3940,10 +3935,11 @@ void Screen::draw_page(const ui::Fonts &fonts, std::uint32_t glass)
         const Rect code{kActionBox.x + 4.0f, kActionBox.y + kActionBox.h + 26.0f, 92.0f, 92.0f};
         list.rounded_rect(code.inset(-6.0f), 12, kWhite);
         list.image(qr_texture_, code, gfx::kFullUv, kWhite);
-        ui::text(list, fonts.semibold, tr("Scan for its page and source"), code.x + code.w + 26.0f,
-                 code.y + 38.0f, 20, kInk.with_alpha(0.86f));
-        ui::text(list, fonts.mono,
-                 fonts.mono.font->fit(app.detail ? app.detail->page : "", 17, 350.0f),
+        const bool github = app_link(app).starts_with("https://github.com/");
+        ui::text(list, fonts.semibold,
+                 tr(github ? "Scan for its GitHub" : "Scan for its page and source"),
+                 code.x + code.w + 26.0f, code.y + 38.0f, 20, kInk.with_alpha(0.86f));
+        ui::text(list, fonts.mono, fonts.mono.font->fit(std::string(app_link(app)), 17, 350.0f),
                  code.x + code.w + 26.0f, code.y + 68.0f, 17, kInk.with_alpha(0.55f));
         list.pop_opacity();
     }
@@ -4222,10 +4218,9 @@ void Screen::draw(gfx::Renderer &renderer, const ui::Fonts &fonts)
     if (focused() && !discussion_of(*focused()).empty())
         detail[details++] = {ui::Button::touchpad, i18n::trc("Like or comment")};
     // The page opens in the browser too, when the row has the room for it.
-    if (focused() && focused()->detail &&
-        (!source_link(*focused()).empty() || !focused()->detail->page.empty()))
+    if (focused() && !app_link(*focused()).empty())
     {
-        const bool github = source_link(*focused()).starts_with("https://github.com/");
+        const bool github = app_link(*focused()).starts_with("https://github.com/");
         detail[details] = {ui::Button::left_stick, i18n::trc(github ? "Open GitHub" : "Open page")};
         detail[details + 1] = {ui::Button::circle, i18n::trc("Back")};
         if (ui::measure_hints(fonts, detail, details + 2) <= kWidth - 2.0f * kMargin)

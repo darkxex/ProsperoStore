@@ -1011,7 +1011,11 @@ void Service::run()
             else
                 result.entry.id = id;
             const bool verified_detail = result.kind == Update::Kind::detail;
-            const auto page = result.entry.page;
+            // The QR code holds the app's source repository when it has one on a known host,
+            // else its catalog page.
+            const std::string page = catalog::source_link(result.entry).empty()
+                                         ? result.entry.page
+                                         : std::string(catalog::source_link(result.entry));
             publish(std::move(result));
             if (verified_detail)
             {

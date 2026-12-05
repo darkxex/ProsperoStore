@@ -272,6 +272,16 @@ std::string developer_link(const Entry &entry, bool &support)
     return {};
 }
 
+std::string_view source_link(const Entry &entry)
+{
+    const std::string_view source = entry.source;
+    for (const std::string_view site :
+         {"https://github.com/", "https://gitlab.com/", "https://codeberg.org/"})
+        if (source.starts_with(site) && source.size() > site.size() && api_url(source))
+            return source;
+    return {};
+}
+
 bool record_id(std::string_view value)
 {
     if (value.size() == 9)
