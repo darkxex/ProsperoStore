@@ -308,7 +308,20 @@ bool Service::cancel_job(const std::string &id)
         return false;
     std::erase_if(jobs_, [&](const Job &job) { return job.entry.id == id; });
     if (job_id_ == id)
+    {
         job_control_.cancelled = true; // The transfer and the unpacking both watch it.
+        job_control_.paused = false;
+    }
+    return true;
+}
+
+bool Service::pause_job(const std::string &id, bool paused)
+{
+    std::unique_lock lock(mutex_, std::try_to_lock);
+    if (!lock.owns_lock())
+        return false;
+    if (job_id_ == id)
+        job_control_.paused = paused;
     return true;
 }
 
@@ -327,6 +340,7 @@ bool Service::job(JobView &view)
     view.phase = static_cast<install::Phase>(progress_.phase.load());
     view.done = progress_.done.load();
     view.total = progress_.total.load();
+    view.paused = job_control_.paused.load();
     view.waiting.clear();
     for (const auto &job : jobs_)
         view.waiting.push_back(job.entry.id);
@@ -511,6 +525,7 @@ void Service::run_installer()
                 minimum = listed == versions_.end() ? std::string{} : listed->second;
                 // A cancel belongs to the job it was asked for, never to the next one.
                 job_control_.cancelled = control_.cancelled.load();
+                job_control_.paused = false;
                 progress_.phase = static_cast<int>(install::Phase::idle);
                 progress_.done = 0;
                 progress_.total = 0;
@@ -569,7 +584,7 @@ void Service::run_installer()
             result = install::apply(environment,
                                     {job.entry, job.location, minimum,
                                      job.entry.console_id() == environment.self, job.replace,
-                                     job.overwrite},
+                                     job.overwrite, keep_previous_.load()},
                                     job_control_, progress_);
         hui::sys::log("[STORE] job id=%s operation=%s ok=%d version=%s error=%s %s",
                       job.entry.id.c_str(), result.operation.c_str(), result.ok,

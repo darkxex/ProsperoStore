@@ -85,7 +85,9 @@ struct Order
         install, // or update: the engine decides from what is on disk
         uninstall,
         adopt, // take over an app that was installed by hand
-        cancel
+        cancel,
+        pause, // hold back the running download
+        resume // let it go on
     } kind = Kind::none;
     catalog::Entry entry; // install: the app's verified detail record
     std::string id, location;
@@ -108,6 +110,7 @@ struct Settings
     bool music = true; // the song under the store; off keeps only the interface sounds
     bool vibration = true;
     bool reduce_motion = false; // no drifting, floating or sliding: things fade instead
+    bool keep_previous = true;  // an update keeps the old folder in the store's "previous" one
     // Records what the store does at each step, for a report: shown in About, written to
     // /data/prosperostore/debug-trace.txt (or a USB drive) and the kernel log.
     bool debug_log = false;
@@ -147,6 +150,7 @@ struct Activity
     int phase = 0;  // install::Phase
     std::uint64_t done = 0, total = 0;
     std::vector<std::string> waiting;
+    bool paused = false; // the running download is held back
 };
 
 // The layout follows the UI library's "Storefront" design: a featured banner,
@@ -177,6 +181,9 @@ class Screen
     // "Like or comment" on an app's page (Touchpad): a code for its discussion on GitHub.
     // The frame loop turns the pending address into the code.
     std::string pending_discussion_link;
+    // "Open page" on an app's page (L3): the address the frame loop opens in the console's
+    // browser, the one the page's QR code holds.
+    std::string pending_browser_url;
     void set_discussion_qr(std::string link, std::uint32_t texture, int width)
     {
         discussion_qr_link_ = std::move(link);
@@ -375,6 +382,7 @@ class Screen
         bool armed = false;     // the button can be pressed now
         bool uninstall = false; // Square uninstalls (the primary is Update)
         bool busy = false;      // a transaction for this app is running or queued
+        bool cancel = false;    // Square cancels it (the primary is Pause or Resume, or none)
         int tone = 0;           // 0 ink, 1 accent, 2 installed
         float progress = -1.0f; // 0..1 while a measurable phase runs
     };

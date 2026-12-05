@@ -1769,18 +1769,18 @@ void Screen::update_page(const InputFrame &input, ui::Feedback &feedback)
         if (input.is_pressed(hold_.style.action))
             return; // the hold has begun, or a tap shows "Hold to uninstall"
     }
-    // Cancelling a download is Square, not Cross, so a press meant for something else cannot
-    // end it by accident; Cross does nothing while the app is being worked on.
-    if (state.primary == Order::Kind::cancel)
+    // Cancelling is Square (Cross pauses a download, or does nothing while the app is queued or
+    // being unpacked).
+    if (state.cancel)
     {
-        if (state.armed && input.is_pressed(Action::west))
+        if (input.is_pressed(Action::west))
         {
             press_.trigger();
             feedback.play(audio::Cue::select);
             order(shown, Order::Kind::cancel);
             return;
         }
-        if (input.is_pressed(Action::confirm))
+        if (input.is_pressed(Action::confirm) && state.primary == Order::Kind::none)
             return;
     }
     if (input.is_pressed(Action::confirm) && state.primary != Order::Kind::none)
@@ -1877,6 +1877,12 @@ void Screen::update_page(const InputFrame &input, ui::Feedback &feedback)
     {
         open_developer(developer_key(shown), shown.author);
         feedback.play(audio::Cue::select);
+    }
+    else if (input.is_pressed(Action::l3) && shown.detail && !shown.detail->page.empty())
+    {
+        // The app's page and source, in the browser instead of through a QR code.
+        pending_browser_url = shown.detail->page;
+        feedback.play(audio::Cue::open);
     }
     else if (comments_block_ >= 0 &&
              (input.is_pressed(Action::jump_next) || input.is_pressed(Action::jump_prev)))
@@ -2349,11 +2355,12 @@ const App *Screen::busy_app(float &progress, const char *&phase) const
         {
             using Phase = install::Phase;
             const auto now = static_cast<Phase>(activity_.phase);
-            phase = i18n::trc(now == Phase::downloading ? "Downloading"
-                              : now == Phase::verifying ? "Verifying"
-                              : now == Phase::unpacking ? "Unpacking"
-                              : now == Phase::removing  ? "Removing"
-                                                        : "Installing");
+            phase = i18n::trc(now == Phase::downloading && activity_.paused ? "Paused"
+                              : now == Phase::downloading                   ? "Downloading"
+                              : now == Phase::verifying                     ? "Verifying"
+                              : now == Phase::unpacking                     ? "Unpacking"
+                              : now == Phase::removing                      ? "Removing"
+                                                                            : "Installing");
             const bool measured =
                 (now == Phase::downloading || now == Phase::unpacking) && activity_.total > 0;
             progress = measured ? tween::clamp01(static_cast<float>(activity_.done) /
@@ -3158,12 +3165,14 @@ Screen::Offer Screen::offer(const App &app) const
         const auto phase = waiting ? Phase::idle : static_cast<Phase>(activity_.phase);
         out.busy = true;
         out.tone = 1;
-        out.headline = trs(phase == Phase::downloading  ? "Downloading"
-                           : phase == Phase::verifying  ? "Verifying"
-                           : phase == Phase::unpacking  ? "Unpacking"
-                           : phase == Phase::activating ? "Finishing"
-                           : phase == Phase::removing   ? "Removing"
-                                                        : "Waiting");
+        const bool paused = !waiting && phase == Phase::downloading && activity_.paused;
+        out.headline = trs(paused                        ? "Paused"
+                           : phase == Phase::downloading ? "Downloading"
+                           : phase == Phase::verifying   ? "Verifying"
+                           : phase == Phase::unpacking   ? "Unpacking"
+                           : phase == Phase::activating  ? "Finishing"
+                           : phase == Phase::removing    ? "Removing"
+                                                         : "Waiting");
         const bool measured =
             (phase == Phase::downloading || phase == Phase::unpacking) && activity_.total > 0;
         if (measured)
@@ -3176,12 +3185,18 @@ Screen::Offer Screen::offer(const App &app) const
         }
         else
             out.note = trs(waiting ? "Queued behind another app" : "One moment");
-        // Once the folder is being put in place there is nothing left to cancel.
+        // Once the folder is being put in place there is nothing left to cancel. Cross holds a
+        // download back and lets it go on; Square cancels, so one press meant for the other
+        // cannot end it by accident.
         if (phase != Phase::activating && phase != Phase::removing)
         {
-            out.label = trs("Cancel");
-            out.primary = Order::Kind::cancel;
-            out.armed = true;
+            out.cancel = true;
+            if (phase == Phase::downloading && !waiting)
+            {
+                out.label = trs(paused ? "Resume" : "Pause");
+                out.primary = paused ? Order::Kind::resume : Order::Kind::pause;
+                out.armed = true;
+            }
         }
         out.reason =
             trs("The app's folder is only changed once everything is verified and unpacked.");
@@ -3525,9 +3540,7 @@ void Screen::draw_action_box(const ui::Fonts &fonts, std::uint32_t glass, const 
             tw = fonts.semibold.measure(label, label_size);
         }
         ui::draw_button(list, fonts, filled ? ui::GlyphStyle::light() : ui::GlyphStyle::dark(),
-                        state.primary == Order::Kind::cancel ? ui::Button::square
-                                                             : ui::Button::cross,
-                        button.cx() - tw * 0.5f - 22.0f, button.cy(), 32);
+                        ui::Button::cross, button.cx() - tw * 0.5f - 22.0f, button.cy(), 32);
         ui::text(list, fonts.semibold, label, button.cx() + 22.0f, centred(button.cy(), label_size),
                  label_size,
                  destructive ? kInk.with_alpha(0.86f)
@@ -3536,12 +3549,16 @@ void Screen::draw_action_box(const ui::Fonts &fonts, std::uint32_t glass, const 
                  gfx::Align::center);
         list.pop_transform();
     }
-    if (state.uninstall && installer_ && guard_ && !state.busy)
+    if (state.cancel || (state.uninstall && installer_ && guard_ && !state.busy))
     {
-        const Rect second{x, button.y + 82.0f, w, 50.0f};
+        // Square: cancels a running or queued job, or uninstalls (held). Under the primary
+        // button, or in its place when the job has no primary action (queued, unpacking).
+        const Rect second{x, state.label.empty() ? button.y + 10.0f : button.y + 82.0f, w, 50.0f};
         list.bordered_rect(second, 16, kClear, 1.5f, kInk.with_alpha(0.3f));
-        hold_fill(list, second, 16);
-        const std::string_view label = tr(hold_shown() ? "Hold to uninstall" : "Uninstall");
+        if (!state.cancel)
+            hold_fill(list, second, 16);
+        const std::string_view label =
+            state.cancel ? tr("Cancel") : tr(hold_shown() ? "Hold to uninstall" : "Uninstall");
         const float tw = fonts.semibold.measure(label, 22);
         ui::draw_button(list, fonts, ui::GlyphStyle::dark(), ui::Button::square,
                         second.cx() - tw * 0.5f - 20.0f, second.cy(), 28);
@@ -3972,12 +3989,12 @@ void Screen::draw(gfx::Renderer &renderer, const ui::Fonts &fonts)
     }
     // The page's row names the one thing Cross does for this app, when it can.
     const Offer state = focused() ? offer(*focused()) : Offer{};
-    ui::Hint detail[8];
+    ui::Hint detail[10];
     int details = 0;
     if (state.armed)
-        detail[details++] = {state.primary == Order::Kind::cancel ? ui::Button::square
-                                                                  : ui::Button::cross,
-                             state.label.c_str()};
+        detail[details++] = {ui::Button::cross, state.label.c_str()};
+    if (state.cancel)
+        detail[details++] = {ui::Button::square, i18n::trc("Cancel")};
     if (state.uninstall && installer_ && guard_ && !state.busy)
         detail[details++] = {ui::Button::square, i18n::trc("Uninstall")};
     // With comments on the page R2 jumps to them; the row then has no room to also say that
@@ -3993,6 +4010,14 @@ void Screen::draw(gfx::Renderer &renderer, const ui::Fonts &fonts)
         detail[details++] = {ui::Button::right_stick, i18n::trc("More by this developer")};
     if (focused() && !discussion_of(*focused()).empty())
         detail[details++] = {ui::Button::touchpad, i18n::trc("Like or comment")};
+    // The page opens in the browser too, when the row has the room for it.
+    if (focused() && focused()->detail && !focused()->detail->page.empty())
+    {
+        detail[details] = {ui::Button::left_stick, i18n::trc("Open page")};
+        detail[details + 1] = {ui::Button::circle, i18n::trc("Back")};
+        if (ui::measure_hints(fonts, detail, details + 2) <= kWidth - 2.0f * kMargin)
+            ++details;
+    }
     detail[details++] = {ui::Button::circle, i18n::trc("Back")};
     // A hint row leaves as the next layer arrives, so two are never legible at once.
     scene_.push_opacity(1.0f - tween::clamp01(page * 3.0f));
@@ -4080,6 +4105,7 @@ std::string format_settings(const Settings &settings)
            "\nsounds=" + (settings.sounds ? "1" : "0") + "\nmusic=" + (settings.music ? "1" : "0") +
            "\nvibration=" + (settings.vibration ? "1" : "0") +
            "\nmotion=" + (settings.reduce_motion ? "reduced" : "full") +
+           "\nkeep_previous=" + (settings.keep_previous ? "1" : "0") +
            "\ndebug=" + (settings.debug_log ? "1" : "0") +
            "\nverify_signatures=" + (settings.verify_signatures ? "1" : "0") +
            "\nuse_official=" + (settings.use_official ? "1" : "0") +
@@ -4121,6 +4147,8 @@ Settings parse_settings(std::string_view text)
             settings.vibration = value != "0";
         else if (key == "motion")
             settings.reduce_motion = value == "reduced";
+        else if (key == "keep_previous")
+            settings.keep_previous = value != "0";
         else if (key == "debug")
             settings.debug_log = value == "1";
         else if (key == "catalog" || key == "catalog_url")
@@ -4315,7 +4343,7 @@ namespace
 // before 5 and Language are the Settings room's rows, with 11 opening the Catalogs room; the
 // Catalogs room holds 5 to 9, with one row per custom catalog (kCatalogSetting + its place)
 // between "Add a catalog" (7) and the signature switch (8).
-constexpr int kListedSettings[] = {0, 1, 14, 2, 15, 3, 4, 13, 12, 10, 11};
+constexpr int kListedSettings[] = {0, 1, 14, 2, 15, 3, 4, 16, 13, 12, 10, 11};
 constexpr int kListedCount = static_cast<int>(sizeof(kListedSettings) / sizeof(int));
 constexpr int kCatalogSetting = 20;
 constexpr int kCatalogsRoom = 2; // the panel's Catalogs room (panel_tab_)
@@ -4532,6 +4560,15 @@ void Screen::update_panel(const InputFrame &input, ui::Feedback &feedback)
             queue_first_ = std::clamp(queue_first_, next - (kQueueRows - 1), next);
             feedback.play(audio::Cue::focus);
         }
+        else if (input.is_pressed(Action::confirm) && queue_focus_ == 0 && !activity_.id.empty() &&
+                 static_cast<install::Phase>(activity_.phase) == install::Phase::downloading)
+        {
+            // Cross holds the running download back, or lets it go on.
+            pending_order = {};
+            pending_order.kind = activity_.paused ? Order::Kind::resume : Order::Kind::pause;
+            pending_order.id = activity_.id;
+            feedback.play(audio::Cue::select);
+        }
         else if (input.is_pressed(Action::west) && count)
         {
             pending_order = {};
@@ -4599,7 +4636,9 @@ void Screen::update_panel(const InputFrame &input, ui::Feedback &feedback)
                      feedback);
         return;
     }
-    if (setting == 15)
+    if (setting == 16)
+        settings_.keep_previous = !settings_.keep_previous;
+    else if (setting == 15)
         settings_.music = !settings_.music;
     else if (setting == 14)
         turn_language(turn);
@@ -5077,6 +5116,10 @@ void Screen::draw_panel(const ui::Fonts &fonts, std::uint32_t glass)
              language_value(), true},
             {5, tr("Background music"), tr("The song that plays under the store."), 1, "",
              settings_.music},
+            {4, tr("Keep the previous version"),
+             tr("An update keeps the old folder in \"previous\". Off: it is deleted, with your "
+                "files in it."),
+             1, "", settings_.keep_previous},
         };
         float y = panel.y + 32.0f;
         const bool catalogs_room = panel_tab_ == kCatalogsRoom;
@@ -5194,9 +5237,17 @@ void Screen::draw_panel(const ui::Fonts &fonts, std::uint32_t glass)
         ui::Canvas canvas{list, fonts, glass, time_};
         about_.draw(canvas);
     }
+    const bool pausable =
+        !activity_.id.empty() && queue_focus_ == 0 &&
+        static_cast<install::Phase>(activity_.phase) == install::Phase::downloading;
     const ui::Hint queue[] = {{ui::Button::square, i18n::trc("Cancel")},
                               {ui::Button::l1, i18n::trc("Rooms"), ui::Button::r1},
                               {ui::Button::circle, i18n::trc("Close")}};
+    const ui::Hint queue_pausable[] = {
+        {ui::Button::cross, i18n::trc(activity_.paused ? "Resume" : "Pause")},
+        {ui::Button::square, i18n::trc("Cancel")},
+        {ui::Button::l1, i18n::trc("Rooms"), ui::Button::r1},
+        {ui::Button::circle, i18n::trc("Close")}};
     const ui::Hint change[] = {{ui::Button::cross, i18n::trc("Change")},
                                {ui::Button::l1, i18n::trc("Rooms"), ui::Button::r1},
                                {ui::Button::circle, i18n::trc("Close")}};
@@ -5205,7 +5256,11 @@ void Screen::draw_panel(const ui::Fonts &fonts, std::uint32_t glass)
                              {ui::Button::circle, i18n::trc("Close")}};
     const bool jobs = !activity_.id.empty() || !activity_.waiting.empty();
     if (panel_tab_ == 0)
-        ui::draw_hints(list, fonts, ui::GlyphStyle::dark(), queue + (jobs ? 0 : 1), jobs ? 3 : 2,
+        ui::draw_hints(list, fonts, ui::GlyphStyle::dark(),
+                       jobs && pausable ? queue_pausable : queue + (jobs ? 0 : 1),
+                       jobs && pausable ? 4
+                       : jobs           ? 3
+                                        : 2,
                        kRight, true);
     else
         ui::draw_hints(list, fonts, ui::GlyphStyle::dark(),

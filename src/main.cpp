@@ -303,6 +303,7 @@ int main()
         screen.set_settings(store::parse_settings(saved));
         service.check_updates = screen.settings().check_updates;
         service.show_comments(screen.settings().show_comments);
+        service.keep_previous(screen.settings().keep_previous);
         // The custom catalogs only when they are switched on; the official one is always signed.
         const auto &chosen = screen.settings();
         const bool custom = chosen.custom_active();
@@ -641,6 +642,15 @@ int main()
                 screen.set_developer_qr(link, developer_code);
             }
         }
+        if (!screen.pending_browser_url.empty())
+        {
+            // "Open page" (L3): the app's page in the console's browser.
+            const std::string url = std::move(screen.pending_browser_url);
+            screen.pending_browser_url.clear();
+            if (!hui::sys::open_browser(url.c_str()))
+                screen.notify(store::i18n::trs("Could not open the browser"),
+                              store::i18n::trs("Scan the code under the app instead."));
+        }
         if (!screen.pending_discussion_link.empty())
         {
             // "Like or comment": one code at a time, for the discussion that was asked for.
@@ -668,7 +678,9 @@ int main()
                     ? service.request_adopt(order.entry, order.location)
                 : order.kind == store::Order::Kind::uninstall
                     ? service.request_uninstall(order.id, order.location, order.entry.console_id())
-                    : service.cancel_job(order.id);
+                : order.kind == store::Order::Kind::pause  ? service.pause_job(order.id, true)
+                : order.kind == store::Order::Kind::resume ? service.pause_job(order.id, false)
+                                                           : service.cancel_job(order.id);
             if (accepted || !service.installer)
                 order = {};
         }
@@ -682,6 +694,7 @@ int main()
             service.save_settings(store::format_settings(screen.settings())))
             screen.settings_changed = false;
         service.show_comments(screen.settings().show_comments);
+        service.keep_previous(screen.settings().keep_previous);
         if (store::JobView view; service.job(view))
             store::diag::hold_log(!view.id.empty());
         if (store::JobView view; service.job(view))
@@ -695,7 +708,7 @@ int main()
             const auto done = view.done, total = view.total;
 #endif
             screen.set_activity({view.id, static_cast<int>(view.phase), view.done, view.total,
-                                 std::move(view.waiting)});
+                                 std::move(view.waiting), view.paused});
 #ifdef STORE_DEVELOPMENT
             if (report)
             {

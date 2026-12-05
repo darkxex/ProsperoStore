@@ -88,6 +88,10 @@ struct Request
     // replacing it: what the new version doesn't bring stays where it was, and the previous
     // folder is not kept. Ignored for an install and for the store itself.
     bool overwrite = false;
+    // An update sets the previous version's folder aside in the store's "previous" folder. Off:
+    // it is deleted instead, with whatever the player had put inside it. Ignored for the app
+    // that keeps personal data there (Eden), which is always kept.
+    bool keep_previous = true;
 };
 struct Result
 {

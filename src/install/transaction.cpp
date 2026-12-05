@@ -332,10 +332,13 @@ bool migrate_eden(const Environment &environment, const std::string &id, const s
 // has none of them. So the previous folder is moved, whole, to the store's "previous"
 // folder on the same drive, where the next update of that app replaces it. Nothing
 // there is scanned by ShadowMountPlus (resolve checks it like the other work folders).
-bool keep_previous(const Environment &environment, const Paths &paths)
+bool keep_previous(const Environment &environment, const Paths &paths, bool keep = true)
 {
     if (kind(paths.backup) == Kind::absent)
         return true;
+    // The player chose not to keep it: the old folder goes, and so does an older copy.
+    if (!keep && !paths.keep.ends_with("/PPSA99008"))
+        return discard(environment, paths.backup) && discard(environment, paths.keep);
     // Never replace an earlier backup that still holds Eden user data.
     if (paths.keep.ends_with("/PPSA99008") && eden_legacy_data(paths.keep))
         return false;
@@ -776,10 +779,10 @@ Result apply(const Environment &environment, const Request &request, net::Contro
         return fail("Installed, but not recorded yet. Restart ProsperoStore to finish.");
     STORE_STEP("recorded");
     // The journal stays on failure, so the next start sets the previous version aside.
-    if (update && !keep_previous(environment, paths))
+    if (update && !keep_previous(environment, paths, request.keep_previous))
         return fail("Updated, but the previous version is not set aside yet. Restart "
                     "ProsperoStore to finish.");
-    if (update)
+    if (update && request.keep_previous)
         result.kept_at = paths.keep;
     if (update)
         refresh_registered(environment, id, paths.target);

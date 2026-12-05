@@ -42,6 +42,7 @@ Response curl_request(const std::string &url, std::uint64_t limit, const Sink &s
         std::string headers;
         std::uint64_t received = 0;
         std::size_t header_bytes = 0;
+        bool held = false; // the transfer is paused in curl, waiting for `control.paused` to clear
     } state{curl, out, control, sink, limit, {}};
     const auto write =
         +[](char *data, std::size_t size, std::size_t count, void *opaque) -> std::size_t
@@ -55,6 +56,13 @@ Response curl_request(const std::string &url, std::uint64_t limit, const Sink &s
             return 0;
         if (s.control.cancelled.load())
             return 0;
+        // Held back by the player: curl keeps this block and offers it again once the progress
+        // callback below lifts the pause.
+        if (s.control.paused.load())
+        {
+            s.held = true;
+            return CURL_WRITEFUNC_PAUSE;
+        }
         // A redirect may carry an HTML page larger than the requested file (e.g. a 64-byte
         // signature). Discard it within its own bound; successful payloads keep their limit.
         const bool redirect =
@@ -89,7 +97,18 @@ Response curl_request(const std::string &url, std::uint64_t limit, const Sink &s
         return length;
     };
     const auto progress = +[](void *opaque, curl_off_t, curl_off_t, curl_off_t, curl_off_t) -> int
-    { return static_cast<State *>(opaque)->control.cancelled.load() ? 1 : 0; };
+    {
+        auto &s = *static_cast<State *>(opaque);
+        if (s.control.cancelled.load())
+            return 1;
+        // Called about once a second even while the transfer is paused: the way back.
+        if (s.held && !s.control.paused.load())
+        {
+            s.held = false;
+            curl_easy_pause(s.handle, CURLPAUSE_CONT);
+        }
+        return 0;
+    };
     std::string conditional = "If-None-Match: " + etag;
     curl_slist *list = etag.empty() ? nullptr : curl_slist_append(nullptr, conditional.c_str());
     std::unique_ptr<curl_slist, decltype(&curl_slist_free_all)> owned_headers(list,

@@ -62,6 +62,7 @@ struct JobView
     install::Phase phase = install::Phase::idle;
     std::uint64_t done = 0, total = 0;
     std::vector<std::string> waiting; // titles queued behind it
+    bool paused = false;              // its download is held back
 };
 class Service
 {
@@ -126,6 +127,14 @@ class Service
     // start() when settings can be kept although the store has no folder of its own.
     std::string settings_file;
     bool cancel_job(const std::string &id);
+    // Whether an update keeps the previous version's folder (Settings::keep_previous).
+    void keep_previous(bool on)
+    {
+        keep_previous_ = on;
+    }
+    // Holds back, or lets go on, the download of the running job; false when it is not that
+    // job or the lock is busy (ask again).
+    bool pause_job(const std::string &id, bool paused);
     bool job(JobView &view);
     // The titles running now, refreshed every two seconds by the installer's
     // worker. known is false while the console's sandbox folder can't be listed.
@@ -192,5 +201,6 @@ class Service
     std::string settings_;
     bool settings_pending_ = false;
     std::atomic<bool> comments_{false}, likes_stale_{false};
+    std::atomic<bool> keep_previous_{true};
 };
 } // namespace store

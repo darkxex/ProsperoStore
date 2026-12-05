@@ -14,6 +14,7 @@ extern "C"
     int sceKernelDebugOutText(int channel, const char *text);
     int sceKernelUsleep(unsigned int microseconds);
     int sceSystemServiceHideSplashScreen(void);
+    int sceSystemServiceLaunchWebBrowser(const char *uri, void *options);
     int sceSystemServiceLoadExec(const char *path, const char **arguments);
     int sceSystemServiceParamGetInt(int id, int *value);
 }
@@ -62,6 +63,13 @@ int language_id()
     constexpr int kLanguage = 1; // SCE_SYSTEM_SERVICE_PARAM_ID_LANG
     int language = 1;
     return sceSystemServiceParamGetInt(kLanguage, &language) == 0 ? language : 1;
+}
+
+bool open_browser(const char *url)
+{
+    const int refused = sceSystemServiceLaunchWebBrowser(url, nullptr);
+    log("[HUI] browser rc=0x%x", static_cast<unsigned>(refused));
+    return refused == 0;
 }
 
 void sleep_us(std::uint32_t microseconds)

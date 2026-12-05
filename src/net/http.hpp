@@ -28,6 +28,9 @@ enum class Purpose
 struct Control
 {
     std::atomic<bool> cancelled{false};
+    // A download held back by the player: the transfer stops reading and carries on when this
+    // goes false, or ends when `cancelled` is set. Only a job's control is ever paused.
+    std::atomic<bool> paused{false};
     std::mutex guard;
     int request = -1;
     // Owned by one worker; release after joining it, before transport shutdown.

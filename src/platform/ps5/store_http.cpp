@@ -194,6 +194,12 @@ Response request_once(const std::string &url, std::uint64_t limit, const Sink &s
     std::vector<char> buffer(64 * 1024);
     while (result >= 0 && out.status == 200 && !control.cancelled.load())
     {
+        // Held back by the player: nothing is read until it is lifted or the job is cancelled.
+        if (control.paused.load())
+        {
+            usleep(100 * 1000);
+            continue;
+        }
         const auto wanted =
             static_cast<std::size_t>(std::min<std::uint64_t>(buffer.size(), limit - out.bytes + 1));
         const int got = sceHttpReadData(resources.request, buffer.data(), wanted);
