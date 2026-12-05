@@ -140,6 +140,7 @@ constexpr const char *kSectionNames[] = {"Discover",    "Apps",      "Games",  "
 
 // The catalog's categories, in the order its shelves are shown (the catalog's docs/metadata.md).
 constexpr std::pair<std::string_view, std::string_view> kCategories[] = {
+    {"store", "Stores"},
     {"console-ports", "Console game ports"},
     {"pc-ports", "PC game ports"},
     {"homebrew-games", "Homebrew games"},
@@ -147,7 +148,6 @@ constexpr std::pair<std::string_view, std::string_view> kCategories[] = {
     {"streaming", "Game streaming"},
     {"video", "Video & TV"},
     {"music", "Music & audio"},
-    {"store", "Stores"},
     {"ai", "AI"},
     {"utilities", "Utilities"},
     {"tools", "Tools & tests"},
