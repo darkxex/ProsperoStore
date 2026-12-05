@@ -117,6 +117,10 @@ constexpr float kHeaderY =
 constexpr float kGridTop = 248.0f;
 constexpr float kJobCardWidth = 520.0f; // the download card at the top right
 constexpr float kRowPitch = kGridTileH + 32.0f;
+// The list view: a row for each app, the whole width.
+constexpr float kListRowW = kWidth - 2.0f * kMargin;
+constexpr float kListRowH = 88.0f;
+constexpr float kListPitch = kListRowH + 16.0f;
 constexpr float kViewBottom = 984.0f; // tiles end above the hint row
 constexpr float kFadeFoot = 44.0f;
 constexpr float kFadeHead = 24.0f;
@@ -128,6 +132,8 @@ constexpr const char *kRoomNames[] = {"Downloads", "Settings", "Catalogs", "Abou
 constexpr Rect kPageIcon{96.0f, 146.0f, 144.0f, 144.0f};
 constexpr float kInfoX = 96.0f;
 constexpr float kInfoW = 900.0f;
+constexpr float kReadW =
+    1180.0f; // the article is wider than the facts: the action box starts at 1288
 // Wide enough for "Manage with ProsperoStore" and its kin in every language.
 constexpr Rect kActionBox{1288.0f, 212.0f, 536.0f, 604.0f};
 constexpr Rect kPageHero{96.0f, 84.0f, 212.0f, 212.0f}; // the icon, when it is the app's picture
@@ -417,7 +423,7 @@ Screen::Screen() : theme_(farlight_theme())
     article_.style.panel = false;
     article_.style.focus_ring = false;
     article_.style.padding = 4;
-    article_.set_bounds({kInfoX - 4.0f, 604.0f, kInfoW + 8.0f, 322.0f});
+    article_.set_bounds({kInfoX - 4.0f, 604.0f, kReadW + 8.0f, 340.0f});
     dialog_.style.theme = theme_;
     notes_.style.theme = theme_;
     notes_.style.body_size = 25;
@@ -893,10 +899,8 @@ void Screen::set_comments(const std::string &id, social::Thread thread)
     {
         // The reader stays where they were in the article.
         const float place = article_.scroll();
-        const bool there = at_comments_;
         refresh_detail();
         article_.scroll_to(place, true);
-        at_comments_ = there && comments_block_ >= 0;
     }
 }
 
@@ -912,14 +916,37 @@ void Screen::forget_social()
         refresh_detail();
 }
 
+bool Screen::list_mode() const
+{
+    return settings_.list_view && !discover();
+}
+int Screen::columns() const
+{
+    return list_mode() ? 1 : kColumns;
+}
+float Screen::card_w() const
+{
+    return list_mode() ? kListRowW : kGridTileW;
+}
+float Screen::card_h() const
+{
+    return list_mode() ? kListRowH : kGridTileH;
+}
+float Screen::row_pitch() const
+{
+    return list_mode() ? kListPitch : kRowPitch;
+}
+
 // The grid's cards whose rows are on screen at this scroll, and one row beyond.
 void Screen::rows_in_view(float scroll, int &first, int &last) const
 {
     const int count = static_cast<int>(visible_.size());
-    const float top = scroll + window_top() - kGridTop - kRowPitch;
-    const float bottom = scroll + kViewBottom - kGridTop + kRowPitch;
-    first = std::clamp(static_cast<int>(std::floor(top / kRowPitch)) * kColumns, 0, count);
-    last = std::clamp((static_cast<int>(std::floor(bottom / kRowPitch)) + 1) * kColumns, 0, count);
+    const float pitch = row_pitch();
+    const int across = columns();
+    const float top = scroll + window_top() - kGridTop - pitch;
+    const float bottom = scroll + kViewBottom - kGridTop + pitch;
+    first = std::clamp(static_cast<int>(std::floor(top / pitch)) * across, 0, count);
+    last = std::clamp((static_cast<int>(std::floor(bottom / pitch)) + 1) * across, 0, count);
 }
 
 void Screen::stress(std::size_t count)
@@ -1108,52 +1135,47 @@ void Screen::refresh_detail()
 {
     const auto &app = *focused();
     using Block = ui::TextBlock;
-    std::vector<Block> blocks;
-    comments_block_ = -1;
-    at_comments_ = false;
+    // One list of blocks for each tab; the one shown goes to the article.
+    std::vector<Block> about, news, comments, safety;
+    bool has_comments = false;
     if (app.local_only && catalog_current_ &&
         std::any_of(app.installed.begin(), app.installed.end(),
                     [](const auto &installed) { return installed.managed; }))
-        blocks.push_back(Block::paragraph(
+        about.push_back(Block::paragraph(
             trs("This app is no longer listed in the catalog. Check with its developer before "
                 "using it.")));
     if (!app.detail_error.empty())
-        blocks.push_back(Block::paragraph(trf("Details unavailable: {0}", {app.detail_error})));
+        about.push_back(Block::paragraph(trf("Details unavailable: {0}", {app.detail_error})));
     if (app.detail)
     {
         // The facts are chips above; the article is the words.
         const auto &entry = *app.detail;
-        blocks.push_back(Block::paragraph(
-            entry.description.empty() ? trs("No description provided.") : entry.description));
+        about.push_back(Block::paragraph(entry.description.empty() ? trs("No description provided.")
+                                                                   : entry.description));
         if (!entry.release_notes.empty())
-        {
-            blocks.push_back(Block::heading(trs("What's new"), 3));
-            blocks.push_back(Block::paragraph(entry.release_notes));
-        }
+            news.push_back(Block::paragraph(entry.release_notes));
         // The latest comments, once the app's own file is here. Text nobody checked: it was
         // made plain when it was read, and is only ever drawn as words.
         if (const auto found = threads_.find(app.title_id);
             settings_.show_comments && !app.extra && found != threads_.end())
         {
             const auto &thread = found->second;
-            comments_block_ = static_cast<int>(blocks.size());
-            blocks.push_back(
-                Block::heading(trf("Comments ({0})", {std::to_string(thread.counts.comments)}), 3));
+            has_comments = true;
             for (const auto &comment : thread.latest)
             {
                 // Who and when on a line of its own, their words set in from a bar under it.
-                blocks.push_back(Block::paragraph(
+                comments.push_back(Block::paragraph(
                     comment.date.empty() ? comment.author
                                          : comment.author + "  \xC2\xB7  " + comment.date));
-                blocks.push_back(Block::quote(comment.text));
+                comments.push_back(Block::quote(comment.text));
             }
             if (thread.latest.empty())
-                blocks.push_back(
+                comments.push_back(
                     Block::paragraph(thread.counts.comments == 0
                                          ? trs("No comments yet.")
                                          : trs("They are in the app's discussion on GitHub.")));
             else if (thread.counts.comments > thread.latest.size())
-                blocks.push_back(Block::paragraph(
+                comments.push_back(Block::paragraph(
                     trf("These are the latest {0}. The others are in the app's discussion on "
                         "GitHub.",
                         {std::to_string(thread.latest.size())})));
@@ -1161,22 +1183,21 @@ void Screen::refresh_detail()
         // What the catalog's scan found, in words. It is advice: say what was found, not "safe".
         if (!entry.sandbox.empty())
         {
-            blocks.push_back(Block::heading(trs("Safety"), 3));
             if (entry.sandbox == "stays")
-                blocks.push_back(Block::paragraph(
+                safety.push_back(Block::paragraph(
                     trs("The catalog's scan found no way for this app to reach beyond its own "
                         "files.")));
             else if (entry.sandbox == "leaves")
-                blocks.push_back(Block::paragraph(
+                safety.push_back(Block::paragraph(
                     trs("This app can get full access to the console, usually to read and write "
                         "files outside its own folder. Install it only if you trust its "
                         "developer.")));
             else
-                blocks.push_back(Block::paragraph(
+                safety.push_back(Block::paragraph(
                     trs("The catalog's scan could not tell whether this app reaches beyond its "
                         "own files.")));
             if (entry.helpers_unapproved > 0)
-                blocks.push_back(Block::paragraph(
+                safety.push_back(Block::paragraph(
                     entry.helpers == 1
                         ? trs("Its helper program that runs outside the sandbox has not been "
                               "reviewed by the catalog's maintainers.")
@@ -1185,7 +1206,7 @@ void Screen::refresh_detail()
                               {std::to_string(entry.helpers_unapproved),
                                std::to_string(entry.helpers)})));
             else if (entry.helpers > 0)
-                blocks.push_back(Block::paragraph(
+                safety.push_back(Block::paragraph(
                     entry.helpers == 1
                         ? trs("Its helper program that runs outside the sandbox is on the "
                               "catalog's reviewed list.")
@@ -1193,37 +1214,65 @@ void Screen::refresh_detail()
                               "catalog's reviewed list.",
                               {std::to_string(entry.helpers)})));
             if (entry.build == "attested")
-                blocks.push_back(Block::paragraph(
+                safety.push_back(Block::paragraph(
                     trs("Built by GitHub Actions: a signed statement ties this file to its "
                         "source.")));
             else if (entry.build == "workflow")
-                blocks.push_back(Block::paragraph(
+                safety.push_back(Block::paragraph(
                     trs("Released by a workflow of its repository. Nothing proves where it was "
                         "built.")));
             else if (entry.build == "developer")
-                blocks.push_back(Block::paragraph(
+                safety.push_back(Block::paragraph(
                     trs("Built and uploaded by its developer. Nothing ties this file to the "
                         "published source.")));
-            blocks.push_back(Block::paragraph(
+            safety.push_back(Block::paragraph(
                 trs("From an automatic scan that reads the file and never runs it. It can miss "
                     "things.")));
         }
         if (!entry.source.empty())
         {
-            blocks.push_back(Block::heading(trs("Source"), 3));
-            blocks.push_back(Block::paragraph(entry.source));
+            about.push_back(Block::heading(trs("Source"), 3));
+            about.push_back(Block::paragraph(entry.source));
         }
     }
     else if (app.detail_error.empty() && !app.local_only)
-        blocks.push_back(Block::paragraph(trs("Loading app details...")));
+        about.push_back(Block::paragraph(trs("Loading app details...")));
     for (const auto &installed : app.installed)
     {
-        blocks.push_back(
+        about.push_back(
             Block::heading(trs(installed.image ? "Installed image" : "On this console"), 3));
-        blocks.push_back(Block::paragraph(installed.path));
+        about.push_back(Block::paragraph(installed.path));
     }
-    article_.set_content(std::move(blocks));
+    // The tabs this app has. Another app opens at the first one; the same app keeps its tab
+    // when its details arrive.
+    detail_tabs_ = {tab_about};
+    if (!news.empty())
+        detail_tabs_.push_back(tab_news);
+    if (has_comments)
+        detail_tabs_.push_back(tab_comments);
+    if (!safety.empty())
+        detail_tabs_.push_back(tab_safety);
+    comments_block_ = has_comments ? 0 : -1;
+    if (detail_tab_app_ != app.title_id ||
+        std::find(detail_tabs_.begin(), detail_tabs_.end(), detail_tab_) == detail_tabs_.end())
+        detail_tab_ = tab_about;
+    detail_tab_app_ = app.title_id;
+    at_comments_ = detail_tab_ == tab_comments;
+    article_.set_content(std::move(detail_tab_ == tab_news       ? news
+                                   : detail_tab_ == tab_comments ? comments
+                                   : detail_tab_ == tab_safety   ? safety
+                                                                 : about));
     article_.scroll_to(0, true);
+}
+
+// A tab of the open page: its words go to the article, from the top.
+void Screen::select_tab(int tab)
+{
+    if (!focused() ||
+        std::find(detail_tabs_.begin(), detail_tabs_.end(), tab) == detail_tabs_.end())
+        return;
+    detail_tab_ = tab;
+    refresh_detail();
 }
 
 void Screen::set_icon(const std::string &id, std::uint32_t texture)
@@ -1378,8 +1427,8 @@ Rect Screen::card_rect(int index) const
                     shelf.scroll.offset(),
                 kShelfTilesY + static_cast<float>(s) * kShelfPitch, kTileW, kTileH};
     }
-    return {kMargin + static_cast<float>(index % kColumns) * (kGridTileW + kTileGap),
-            kGridTop + static_cast<float>(index / kColumns) * kRowPitch, kGridTileW, kGridTileH};
+    return {kMargin + static_cast<float>(index % columns()) * (card_w() + kTileGap),
+            kGridTop + static_cast<float>(index / columns()) * row_pitch(), card_w(), card_h()};
 }
 // What the focus highlight surrounds, in page coordinates.
 Rect Screen::focus_target() const
@@ -1417,8 +1466,9 @@ float Screen::scroll_target() const
         return 0.0f;
     if (discover())
         return static_cast<float>(shelf_of(focus_)) * kShelfPitch;
-    const int row = focus_ / kColumns;
-    return row < 2 ? 0.0f : static_cast<float>(row - 1) * kRowPitch;
+    const int row = focus_ / columns();
+    const int lead = list_mode() ? 3 : 2; // rows kept above the focused one
+    return row < lead ? 0.0f : static_cast<float>(row - lead + 1) * row_pitch();
 }
 
 // ---- input ------------------------------------------------------------------
@@ -1503,6 +1553,15 @@ void Screen::update_home(const InputFrame &input, ui::Feedback &feedback)
     if (input.is_pressed(Action::north))
     {
         pending_search = true;
+        feedback.play(audio::Cue::select);
+        return;
+    }
+    if (input.is_pressed(Action::l3) && !discover())
+    {
+        // The grid as a list, and back; the same app stays in focus.
+        settings_.list_view = !settings_.list_view;
+        settings_changed = true;
+        swap_.start(0.3f);
         feedback.play(audio::Cue::select);
         return;
     }
@@ -1606,7 +1665,8 @@ void Screen::update_home(const InputFrame &input, ui::Feedback &feedback)
         }
         else
         {
-            const int column = focus_ % kColumns, row = focus_ / kColumns;
+            const int across = columns();
+            const int column = focus_ % across, row = focus_ / across;
             switch (input.nav)
             {
             case Direction::left:
@@ -1616,7 +1676,7 @@ void Screen::update_home(const InputFrame &input, ui::Feedback &feedback)
                     --focus_;
                 break;
             case Direction::right:
-                if (column == kColumns - 1 || focus_ + 1 >= count)
+                if (column == across - 1 || focus_ + 1 >= count)
                     refuse(feedback, input.nav_repeat, 1.0f, 0.0f);
                 else
                     ++focus_;
@@ -1628,12 +1688,12 @@ void Screen::update_home(const InputFrame &input, ui::Feedback &feedback)
                     feedback.play(audio::Cue::focus, 1.1f);
                 }
                 else
-                    focus_ -= kColumns;
+                    focus_ -= across;
                 break;
             case Direction::down:
-                if (focus_ + kColumns < count)
-                    focus_ += kColumns;
-                else if ((count - 1) / kColumns > row)
+                if (focus_ + across < count)
+                    focus_ += across;
+                else if ((count - 1) / across > row)
                     focus_ = count - 1; // a short last row: land on its last card
                 else
                     refuse(feedback, input.nav_repeat, 0.0f, 1.0f);
@@ -1643,10 +1703,9 @@ void Screen::update_home(const InputFrame &input, ui::Feedback &feedback)
             }
             focus_moved_ |= focus_ != before;
             if (focus_ != before) // rows further down sound a little lower
-                feedback.play(
-                    audio::Cue::focus,
-                    std::max(0.82f, 1.06f - 0.04f * static_cast<float>(focus_ / kColumns)),
-                    ui::pan_for_x(card_rect(focus_).cx()));
+                feedback.play(audio::Cue::focus,
+                              std::max(0.82f, 1.06f - 0.04f * static_cast<float>(focus_ / across)),
+                              ui::pan_for_x(card_rect(focus_).cx()));
         }
     }
     else if (zone_ == Zone::banner)
@@ -1739,8 +1798,8 @@ void Screen::update_home(const InputFrame &input, ui::Feedback &feedback)
             set_query(std::string());
         else if (zone_ == Zone::grid && discover() && shelf_of(focus_) > 0)
             focus_ = shelves_.front().start + shelves_.front().pos;
-        else if (zone_ == Zone::grid && !discover() && focus_ >= kColumns)
-            focus_ %= kColumns;
+        else if (zone_ == Zone::grid && !discover() && focus_ >= columns())
+            focus_ %= columns();
         else if (!developer_.empty())
             close_developer();
         else
@@ -1888,20 +1947,11 @@ void Screen::update_page(const InputFrame &input, ui::Feedback &feedback)
              (input.is_pressed(Action::jump_next) || input.is_pressed(Action::jump_prev)))
     {
         // R2 goes straight to the comments, however long the release notes are; R2 again, or
-        // L2, goes back to the top. Having scrolled there by hand counts as being there.
-        const float limit = article_.scroll_limit();
-        const float place = std::min(article_.block_offset(comments_block_), limit);
-        const bool there = at_comments_ || (place > 0.5f && article_.scroll() >= place - 1.0f);
-        if (there || input.is_pressed(Action::jump_prev))
-        {
-            article_.scroll_to(0.0f);
-            at_comments_ = false;
-        }
+        // L2, goes back to the first tab.
+        if (at_comments_ || input.is_pressed(Action::jump_prev))
+            select_tab(tab_about);
         else
-        {
-            article_.scroll_to_block(comments_block_);
-            at_comments_ = true;
-        }
+            select_tab(tab_comments);
         feedback.play(audio::Cue::select);
     }
     else if (input.is_pressed(Action::touch) && !discussion_of(shown).empty())
@@ -1914,12 +1964,19 @@ void Screen::update_page(const InputFrame &input, ui::Feedback &feedback)
             pending_discussion_link = discussion_link_;
         feedback.play(audio::Cue::open);
     }
-    else
+    else if ((input.nav == Direction::left || input.nav == Direction::right) &&
+             detail_tabs_.size() > 1)
     {
-        article_.handle(input, feedback);
-        if (article_.scroll() <= 0.5f)
-            at_comments_ = false; // back at the top by hand
+        // Left and right go from one tab to the next, round the ends.
+        const auto here = std::find(detail_tabs_.begin(), detail_tabs_.end(), detail_tab_);
+        const int count = static_cast<int>(detail_tabs_.size());
+        const int at = static_cast<int>(here - detail_tabs_.begin());
+        select_tab(detail_tabs_[static_cast<std::size_t>(
+            (at + (input.nav == Direction::right ? 1 : count - 1)) % count)]);
+        feedback.play(audio::Cue::tab);
     }
+    else
+        article_.handle(input, feedback);
 }
 
 bool Screen::open_developer(const std::string &key, const std::string &name)
@@ -2866,6 +2923,109 @@ void Screen::draw_tile(const ui::Fonts &fonts, int k, unsigned layers)
     list.pop_transform();
 }
 
+// One row of the list view: the icon, the name and developer, what the app is on this console,
+// its version, its size and its numbers. The same layers as a tile, so they batch alike.
+void Screen::draw_row(const ui::Fonts &fonts, int k, unsigned layers)
+{
+    Rect r = card_rect(k);
+    r.y -= scroll_.value;
+    if (r.y > kViewBottom || r.y + r.h < window_top() - 40.0f || r.x > kWidth || r.x + r.w < 0.0f)
+        return;
+    auto &list = scene_;
+    const std::size_t index = visible_[static_cast<std::size_t>(k)];
+    const App &app = apps_[index];
+    const float lift = lift_[static_cast<std::size_t>(k)].value;
+    const float in = swap_.running ? tween::stagger(swap_.elapsed, k % 8, 0.035f, 0.3f) : 1.0f;
+    const float shake = k == focus_ && zone_ == Zone::grid ? ui::shake(nudge_.value, time_) : 0.0f;
+    list.push_transform(1.0f + kLift * lift, r.cx(), r.cy(), shake * nudge_x_,
+                        shake * nudge_y_ + 18.0f * motion() * (1.0f - in));
+    const float top = in * fade_at(r.y + 1.0f), foot = in * fade_at(r.y + r.h);
+    const float mid = in * fade_at(r.cy());
+    const float cy = r.cy();
+    const bool queued = std::find(activity_.waiting.begin(), activity_.waiting.end(),
+                                  app.title_id) != activity_.waiting.end();
+    const bool working = activity_.id == app.title_id;
+    if (layers & kPlates)
+        list.gradient_rect(r, kTileRadius, gfx::mix(app.accent, kMid, 0.25f).with_alpha(0.5f * top),
+                           gfx::mix(app.accent, kDeep, 0.86f).with_alpha(0.9f * foot));
+    const Rect icon{r.x + 14.0f, r.y + 12.0f, 64.0f, 64.0f};
+    if (layers & kImages)
+    {
+        if (const auto texture = art(app))
+            list.image(texture, icon, gfx::kFullUv, kWhite.with_alpha(mid), 14.0f);
+        else if (app.icon)
+            list.image(app.icon, icon, gfx::kFullUv, kWhite.with_alpha(mid), 14.0f);
+    }
+    if (layers & kShapes)
+    {
+        list.bordered_rect(r, kTileRadius, kClear, 1.5f, kInk.with_alpha(0.1f * top));
+        list.bordered_rect(icon, 14.0f, kClear, 1.0f, kInk.with_alpha(0.2f * mid));
+        if ((working || queued) && foot > 0.01f)
+        {
+            const Offer state = offer(app);
+            const Rect track{r.x + 14.0f, r.y + r.h - 7.0f, r.w - 28.0f, 3.0f};
+            list.rounded_rect(track, 1.5f, kInk.with_alpha(0.22f * foot));
+            if (state.progress >= 0.0f)
+                list.rounded_rect(
+                    {track.x, track.y, std::max(4.0f, track.w * state.progress), 3.0f}, 1.5f,
+                    kAccent.with_alpha(foot));
+        }
+    }
+    const float x = r.x + 98.0f;
+    if (layers & kSemibold)
+    {
+        const std::string name = fonts.semibold.measure(app.name, 26) <= 540.0f
+                                     ? app.name
+                                     : fonts.semibold.font->fit(app.name, 26, 540.0f);
+        ui::text(list, fonts.semibold, name, x, r.y + 38.0f, 26,
+                 kInk.with_alpha(foot * (0.9f + 0.1f * lift)));
+    }
+    if (layers & kRegular)
+    {
+        const std::string author = fonts.regular.measure(app.author, 19) <= 540.0f
+                                       ? app.author
+                                       : fonts.regular.font->fit(app.author, 19, 540.0f);
+        ui::text(list, fonts.regular, author, x, r.y + 68.0f, 19, kInk.with_alpha(0.64f * foot));
+    }
+    // What the app is here: its work, the word of its badge, or that it is installed.
+    const float column = r.x + 680.0f;
+    if ((working || queued) && foot > 0.01f)
+        pill(list, fonts, offer(app).headline, column, cy, 34.0f, kAccent, kOnAccent, foot,
+             layers & (kShapes | kSemibold));
+    else if (const auto state = mark(app); state.word && foot > 0.01f)
+        pill(list, fonts, tr(state.word), column, cy, 34.0f,
+             state.loud ? kAccent : kBlack.with_alpha(0.6f), state.loud ? kOnAccent : kInk, foot,
+             layers & (kShapes | kSemibold));
+    else if (app.badge == "Installed" && foot > 0.01f)
+        pill(list, fonts, tr("Installed"), column, cy, 34.0f, kOwned, kDeep, foot,
+             layers & (kShapes | kSemibold));
+    if (layers & kRegular)
+    {
+        // The version (the installed one and the one on offer when they differ), then the size.
+        std::string version = app.available_version.empty() ? app.version : app.available_version;
+        if (app.badge == "Update" && !app.installed.empty() &&
+            !app.installed.front().version.empty())
+            version = app.installed.front().version + "  \xE2\x86\x92  " + version;
+        if (!version.empty())
+            ui::text(list, fonts.regular, fonts.regular.font->fit("v" + version, 21, 250.0f),
+                     r.x + 900.0f, centred(cy, 21), 21, kInk.with_alpha(0.78f * foot));
+        if (app.size)
+            ui::text(list, fonts.regular, size_text(app.size), r.x + 1180.0f, centred(cy, 21), 21,
+                     kInk.with_alpha(0.78f * foot));
+        // Its numbers, at the right end: the likes and comments, or the downloads.
+        const auto *counts = social_shown() ? counts_of(app) : nullptr;
+        if (counts)
+            ui::text(list, fonts.regular,
+                     likes_text(counts->likes) + "  \xC2\xB7  " + comments_text(counts->comments),
+                     r.x + r.w - 28.0f, centred(cy, 19), 19, kInk.with_alpha(0.6f * foot),
+                     gfx::Align::right);
+        else if (app.downloads)
+            ui::text(list, fonts.regular, downloads_text(*app.downloads), r.x + r.w - 28.0f,
+                     centred(cy, 19), 19, kInk.with_alpha(0.6f * foot), gfx::Align::right);
+    }
+    list.pop_transform();
+}
+
 void Screen::draw_grid(const ui::Fonts &fonts)
 {
     auto &list = scene_;
@@ -2919,7 +3079,7 @@ void Screen::draw_grid(const ui::Fonts &fonts)
         for (const unsigned layer : {kPlates, kImages, kShapes, kSemibold, kRegular})
             for (int k = begin; k < end; ++k)
                 if (k != focused)
-                    draw_tile(fonts, k, layer);
+                    list_mode() ? draw_row(fonts, k, layer) : draw_tile(fonts, k, layer);
     }
     if (count == 0)
     {
@@ -2969,7 +3129,7 @@ void Screen::draw_grid(const ui::Fonts &fonts)
     if (focused >= 0)
     {
         list.push_clip({0, window.y - 30.0f, kWidth, window.h + 30.0f});
-        draw_tile(fonts, focused, kAllLayers);
+        list_mode() ? draw_row(fonts, focused, kAllLayers) : draw_tile(fonts, focused, kAllLayers);
         list.pop_clip();
     }
 }
@@ -3712,11 +3872,42 @@ void Screen::draw_page(const ui::Fonts &fonts, std::uint32_t glass)
         }
         cx += fact.width + 12.0f;
     }
-    if (rows != fact_rows_)
+    // The tabs of the article (when the app has more than one), under the facts.
+    const float extra = static_cast<float>(rows - 1) * kFactRow;
+    const float strip = detail_tabs_.size() > 1 ? 44.0f : 0.0f;
+    if (strip > 0.0f)
+    {
+        float tx = kInfoX;
+        const float ty = 626.0f + extra;
+        for (const int id : detail_tabs_)
+        {
+            std::string word;
+            if (id == tab_news)
+                word = trs("What's new");
+            else if (id == tab_comments)
+            {
+                const auto *counts = counts_of(app);
+                word = trf("Comments ({0})", {std::to_string(counts ? counts->comments : 0)});
+            }
+            else if (id == tab_safety)
+                word = trs("Safety");
+            else
+                word = trs("Description");
+            const bool on = id == detail_tab_;
+            const float tw = fonts.semibold.measure(word, 22);
+            ui::text(list, fonts.semibold, word, tx, centred(ty, 22), 22,
+                     kInk.with_alpha(on ? 1.0f : 0.5f));
+            if (on)
+                list.rounded_rect({tx, ty + 18.0f, tw, 3.0f}, 1.5f, kAccent);
+            tx += tw + 40.0f;
+        }
+    }
+    if (rows != fact_rows_ || strip != tab_strip_)
     {
         fact_rows_ = rows;
-        const float extra = static_cast<float>(rows - 1) * kFactRow;
-        article_.set_bounds({kInfoX - 4.0f, 604.0f + extra, kInfoW + 8.0f, 322.0f - extra});
+        tab_strip_ = strip;
+        article_.set_bounds(
+            {kInfoX - 4.0f, 604.0f + extra + strip, kReadW + 8.0f, 340.0f - extra - strip});
     }
     ui::Canvas canvas{list, fonts, glass, time_};
     article_.draw(canvas);
@@ -3965,6 +4156,8 @@ void Screen::draw(gfx::Renderer &renderer, const ui::Fonts &fonts)
     // page, so the row does not say them again.
     if (categories_here().size() >= 2)
         home[homes++] = {ui::Button::l2, i18n::trc("Category"), ui::Button::r2};
+    if (!discover())
+        home[homes++] = {ui::Button::left_stick, i18n::trc("View")};
     if (!all)
         home[homes++] = {ui::Button::square, i18n::trc("Downloads")};
     home[homes++] = {ui::Button::options, i18n::trc("Settings")};
@@ -3973,8 +4166,8 @@ void Screen::draw(gfx::Renderer &renderer, const ui::Fonts &fonts)
     else
         home[homes++] = {ui::Button::circle, i18n::trc("Hold to close")};
     // The row must fit between the margins in every language: when it doesn't, the hints a
-    // player finds by themselves go first (categories, then Downloads).
-    for (const ui::Button spare : {ui::Button::l2, ui::Button::square})
+    // player finds by themselves go first (the view, then categories, then Downloads).
+    for (const ui::Button spare : {ui::Button::left_stick, ui::Button::l2, ui::Button::square})
     {
         if (ui::measure_hints(fonts, home, homes) <= kWidth - 2.0f * kMargin)
             break;
@@ -4001,9 +4194,10 @@ void Screen::draw(gfx::Renderer &renderer, const ui::Fonts &fonts)
     // the D-pad scrolls when Uninstall is on it.
     const bool jump = details_ && comments_block_ >= 0;
     if (!jump || details < 2)
-        detail[details++] = {ui::Button::dpad, i18n::trc("Scroll")};
+        detail[details++] = {ui::Button::dpad,
+                             i18n::trc(detail_tabs_.size() > 1 ? "Scroll and tabs" : "Scroll")};
     if (jump)
-        detail[details++] = {ui::Button::r2, i18n::trc(at_comments_ ? "Top" : "Comments")};
+        detail[details++] = {ui::Button::r2, i18n::trc(at_comments_ ? "First tab" : "Comments")};
     if (focused() && !focused()->local_only)
         detail[details++] = {ui::Button::triangle, i18n::trc("Refresh")};
     if (focused() && !focused()->local_only && !focused()->author.empty())
@@ -4106,6 +4300,7 @@ std::string format_settings(const Settings &settings)
            "\nvibration=" + (settings.vibration ? "1" : "0") +
            "\nmotion=" + (settings.reduce_motion ? "reduced" : "full") +
            "\nkeep_previous=" + (settings.keep_previous ? "1" : "0") +
+           "\nview=" + (settings.list_view ? "list" : "grid") +
            "\ndebug=" + (settings.debug_log ? "1" : "0") +
            "\nverify_signatures=" + (settings.verify_signatures ? "1" : "0") +
            "\nuse_official=" + (settings.use_official ? "1" : "0") +
@@ -4147,6 +4342,8 @@ Settings parse_settings(std::string_view text)
             settings.vibration = value != "0";
         else if (key == "motion")
             settings.reduce_motion = value == "reduced";
+        else if (key == "view")
+            settings.list_view = value == "list";
         else if (key == "keep_previous")
             settings.keep_previous = value != "0";
         else if (key == "debug")

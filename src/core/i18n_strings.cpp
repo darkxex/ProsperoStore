@@ -391,6 +391,8 @@ const Row kStrings[] = {
       "Hata ayıklama günlüğü açık", "调试日志已开启"}},
     {{"Debug trace", "Traza de depuración", "Trace de débogage", "Rastreamento de depuração",
       "デバッグトレース", "Debug-Ablauf", "Debugtrace", "Hata ayıklama izi", "调试跟踪"}},
+    {{"Description", "Descripción", "Description", "Descrição", "説明", "Beschreibung",
+      "Beschrijving", "Açıklama", "简介"}},
     {{"Details", "Detalles", "Détails", "Detalhes", "詳細", "Details", "Details", "Ayrıntılar",
       "详情"}},
     {{"Details unavailable: {0}", "Detalles no disponibles: {0}", "Détails indisponibles : {0}",
@@ -440,6 +442,8 @@ const Row kStrings[] = {
       "Tamamlandı", "已完成"}},
     {{"Finishing", "Finalizando", "Finalisation", "Finalizando", "仕上げ中", "Wird abgeschlossen",
       "Afronden", "Tamamlanıyor", "即将完成"}},
+    {{"First tab", "Primera pestaña", "Premier onglet", "Primeira aba", "最初のタブ", "Erster Tab",
+      "Eerste tabblad", "İlk sekme", "第一个标签页"}},
     {{"Found in /data/shadowmount/config.ini and manual.lst. The store keeps working where it says "
       "so; fixing the lines removes this note.",
       "Encontrado en /data/shadowmount/config.ini y manual.lst. La tienda sigue funcionando donde "
@@ -1016,6 +1020,9 @@ const Row kStrings[] = {
       "代わりにアプリの下のコードをスキャンしてください。",
       "Scanne stattdessen den Code unter der App.", "Scan in plaats daarvan de code onder de app.",
       "Bunun yerine uygulamanın altındaki kodu tarayın.", "请改为扫描应用下方的二维码。"}},
+    {{"Scroll and tabs", "Desplazar y pestañas", "Défiler et onglets", "Rolar e abas",
+      "スクロールとタブ", "Scrollen und Tabs", "Scrollen en tabbladen", "Kaydır ve sekmeler",
+      "滚动与标签页"}},
     {{"The older copy in {0} was removed.", "La copia anterior en {0} se eliminó.",
       "L'ancienne copie dans {0} a été supprimée.", "A cópia anterior em {0} foi removida.",
       "{0}の古いコピーを削除しました。", "Die ältere Kopie in {0} wurde entfernt.",
@@ -1558,6 +1565,8 @@ const Row kStrings[] = {
     {{"Update {0}?", "¿Actualizar {0}?", "Mettre à jour {0} ?", "Atualizar {0}?",
       "{0}を更新しますか?", "{0} aktualisieren?", "{0} bijwerken?", "{0} güncellensin mi?",
       "要更新 {0} 吗？"}},
+    {{"View", "Vista", "Affichage", "Visualização", "表示", "Ansicht", "Weergave", "Görünüm",
+      "视图"}},
     {{"You have {0}. The catalog can't be reached, so this comes from the project's GitHub release "
       "and is checked against the SHA-256 digest GitHub lists for it. ProsperoStore closes when it "
       "is installed.",

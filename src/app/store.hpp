@@ -110,6 +110,7 @@ struct Settings
     bool music = true; // the song under the store; off keeps only the interface sounds
     bool vibration = true;
     bool reduce_motion = false; // no drifting, floating or sliding: things fade instead
+    bool list_view = false;     // the grids are lists: one app a row, with its facts
     bool keep_previous = true;  // an update keeps the old folder in the store's "previous" one
     // Records what the store does at each step, for a report: shown in About, written to
     // /data/prosperostore/debug-trace.txt (or a USB drive) and the kernel log.
@@ -433,6 +434,14 @@ class Screen
     void draw_sort_label(const hui::ui::Fonts &fonts, float right, float y);
     void draw_section_header(const hui::ui::Fonts &fonts);
     void draw_tile(const hui::ui::Fonts &fonts, int index, unsigned layers);
+    void draw_row(const hui::ui::Fonts &fonts, int index, unsigned layers);
+    // The grids as lists (L3): one app a row, so the columns, the size of a card and the pitch
+    // of the rows are the list's. Discover keeps its shelves.
+    bool list_mode() const;
+    int columns() const;
+    float card_w() const;
+    float card_h() const;
+    float row_pitch() const;
     void rows_in_view(float scroll, int &first, int &last) const;
     const App *busy_app(float &progress, const char *&phase) const;
     void draw_grid(const hui::ui::Fonts &fonts);
@@ -468,7 +477,21 @@ class Screen
     void draw_discussion(const hui::ui::Fonts &fonts, std::uint32_t glass);
     social::Index likes_;
     bool likes_known_ = false;
-    // Where "Comments (N)" is in the open page's article, or -1 when it has none.
+    // The open page's article is split in tabs: the description, what's new, the comments and
+    // the safety notes, each present only when the app has it. comments_block_ is 0 when the
+    // Comments tab exists, else -1.
+    enum Tab : int
+    {
+        tab_about,
+        tab_news,
+        tab_comments,
+        tab_safety
+    };
+    std::vector<int> detail_tabs_;
+    int detail_tab_ = tab_about;
+    std::string detail_tab_app_; // the app whose tab is shown: another app opens at the first
+    void select_tab(int tab);
+    float tab_strip_ = -1.0f; // the height the article gave to the tabs when it was last laid out
     int comments_block_ = -1;
     bool at_comments_ = false;
     std::map<std::string, social::Thread> threads_;
