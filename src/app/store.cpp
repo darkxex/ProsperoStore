@@ -4234,16 +4234,29 @@ void Screen::draw(gfx::Renderer &renderer, const ui::Fonts &fonts)
         detail[details++] = {ui::Button::right_stick, i18n::trc("More by this developer")};
     if (focused() && !discussion_of(*focused()).empty())
         detail[details++] = {ui::Button::touchpad, i18n::trc("Like or comment")};
-    // The page opens in the browser too, when the row has the room for it.
+    // The page opens in the browser too (L3). It always has its place: when the row is too
+    // long it is the hints a player finds by themselves that go (Refresh, then the developer's
+    // other apps, then the comments' jump).
     if (focused() && !app_link(*focused()).empty())
     {
         const bool github = app_link(*focused()).starts_with("https://github.com/");
-        detail[details] = {ui::Button::left_stick, i18n::trc(github ? "Open GitHub" : "Open page")};
-        detail[details + 1] = {ui::Button::circle, i18n::trc("Back")};
-        if (ui::measure_hints(fonts, detail, details + 2) <= kWidth - 2.0f * kMargin)
-            ++details;
+        detail[details++] = {ui::Button::left_stick,
+                             i18n::trc(github ? "Open GitHub" : "Open page")};
     }
     detail[details++] = {ui::Button::circle, i18n::trc("Back")};
+    for (const ui::Button spare : {ui::Button::triangle, ui::Button::right_stick, ui::Button::r2})
+    {
+        if (ui::measure_hints(fonts, detail, details) <= kWidth - 2.0f * kMargin)
+            break;
+        for (int i = 0; i < details; ++i)
+            if (detail[i].button == spare)
+            {
+                for (int j = i; j + 1 < details; ++j)
+                    detail[j] = detail[j + 1];
+                --details;
+                break;
+            }
+    }
     // A hint row leaves as the next layer arrives, so two are never legible at once.
     scene_.push_opacity(1.0f - tween::clamp01(page * 3.0f));
     ui::draw_hints(scene_, fonts, glyphs, home, homes, kRight, true);
