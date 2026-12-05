@@ -3035,16 +3035,41 @@ void Screen::draw_row(const ui::Fonts &fonts, int k, unsigned layers)
         if (app.size)
             ui::text(list, fonts.regular, size_text(app.size), r.x + 1180.0f, centred(cy, 21), 21,
                      kInk.with_alpha(0.78f * foot));
-        // Its numbers, at the right end: the likes and comments, or the downloads.
-        const auto *counts = social_shown() ? counts_of(app) : nullptr;
-        if (counts)
-            ui::text(list, fonts.regular,
-                     likes_text(counts->likes) + "  \xC2\xB7  " + comments_text(counts->comments),
-                     r.x + r.w - 28.0f, centred(cy, 19), 19, kInk.with_alpha(0.6f * foot),
-                     gfx::Align::right);
-        else if (app.downloads)
-            ui::text(list, fonts.regular, downloads_text(*app.downloads), r.x + r.w - 28.0f,
-                     centred(cy, 19), 19, kInk.with_alpha(0.6f * foot), gfx::Align::right);
+    }
+    // Its numbers, at the right end, as a tile shows them: a sign and a count for the likes and
+    // for the comments, or the downloads in words behind their sign.
+    const float right = r.x + r.w - 28.0f;
+    const auto *counts = social_shown() ? counts_of(app) : nullptr;
+    if (counts && foot > 0.01f)
+    {
+        const std::string likes = std::to_string(counts->likes),
+                          comments = std::to_string(counts->comments);
+        const float comments_x = right - fonts.semibold.measure(comments, 20);
+        const float bubble = comments_x - 24.0f; // the comment sign's left edge
+        const float likes_x = bubble - 22.0f - fonts.semibold.measure(likes, 20);
+        const float arrow = likes_x - 20.0f; // the like sign's left edge
+        if (layers & kShapes)
+        {
+            like_sign(list, arrow, cy, 13.0f, kAccent.with_alpha(foot));
+            comment_sign(list, bubble, cy, 17.0f, kInk.with_alpha(0.82f * foot));
+        }
+        if (layers & kSemibold)
+        {
+            ui::text(list, fonts.semibold, likes, likes_x, centred(cy, 20), 20,
+                     kInk.with_alpha(foot));
+            ui::text(list, fonts.semibold, comments, comments_x, centred(cy, 20), 20,
+                     kInk.with_alpha(foot));
+        }
+    }
+    else if (app.downloads && foot > 0.01f)
+    {
+        const std::string words = downloads_text(*app.downloads);
+        const float words_x = right - fonts.regular.measure(words, 19);
+        if (layers & kShapes)
+            download_sign(list, words_x - 24.0f, cy, 13.0f, kAccent.with_alpha(foot));
+        if (layers & kRegular)
+            ui::text(list, fonts.regular, words, words_x, centred(cy, 19), 19,
+                     kInk.with_alpha(0.7f * foot));
     }
     list.pop_transform();
 }
