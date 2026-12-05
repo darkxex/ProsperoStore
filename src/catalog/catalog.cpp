@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "catalog/catalog.hpp"
+#include <array>
 #include "third_party/monocypher/monocypher-ed25519.h"
 #include "third_party/picosha2/picosha2.h"
 #include "third_party/yyjson/yyjson.h"
@@ -188,6 +189,24 @@ bool read_entry(yyjson_val *value, Entry &entry, bool detail)
         };
         if (std::all_of(name.begin(), name.end(), account_char))
             entry.owner = std::string(name);
+    }
+    // Optional, like the owner: a value this version does not understand leaves it out, never a
+    // reason to refuse the app.
+    entry.backdrop.clear();
+    entry.backdrop_hash.clear();
+    if (auto *picture = yyjson_obj_get(value, "backdrop"),
+        *digest = yyjson_obj_get(value, "backdrop_hash");
+        picture && digest && yyjson_is_str(picture) && yyjson_is_str(digest) &&
+        yyjson_get_len(picture) <= 512 && yyjson_get_len(digest) == 64)
+    {
+        std::string link(yyjson_get_str(picture), yyjson_get_len(picture));
+        std::string hash(yyjson_get_str(digest), yyjson_get_len(digest));
+        std::array<std::uint8_t, 32> bytes{};
+        if (api_url(link) && hex_bytes(hash, bytes))
+        {
+            entry.backdrop = std::move(link);
+            entry.backdrop_hash = std::move(hash);
+        }
     }
     entry.downloads.reset();
     if (auto *downloads = yyjson_obj_get(value, "downloads");

@@ -57,6 +57,7 @@ struct App
     bool ambient = false; // the background was made from the icon (make_ambient)
     hui::gfx::Color accent = hui::gfx::Color::rgb(0x42358f);
     std::uint64_t size = 0;
+    bool backdrop = false; // the catalog lists the app's own picture (a WebP) for it
     // From the catalog's index: the GitHub account the developer is grouped under (empty when the
     // catalog doesn't say), and how many times GitHub has served the release file (unset: unknown).
     std::string owner = {};
@@ -185,6 +186,9 @@ class Screen
     // "Open page" on an app's page (L3): the address the frame loop opens in the console's
     // browser, the one the page's QR code holds.
     std::string pending_browser_url;
+    // The app whose own picture the catalog should be asked for: the one in focus for a moment, or
+    // open. The frame loop hands it to the service and clears it.
+    std::string pending_backdrop;
     // The system refused to open pending_browser_url: for a discussion the code is the way (the
     // page shows it), for anything else a notice says so.
     void browser_failed();
@@ -494,6 +498,8 @@ class Screen
     int detail_tab_ = tab_about;
     std::string detail_tab_app_; // the app whose tab is shown: another app opens at the first
     void select_tab(int tab);
+    float backdrop_dwell_ = 0.0f; // how long the stage has shown the same app
+    std::string backdrop_asked_;  // the app whose picture was asked for while it stayed in focus
     float tab_strip_ = -1.0f; // the height the article gave to the tabs when it was last laid out
     int comments_block_ = -1;
     bool at_comments_ = false;

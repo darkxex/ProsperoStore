@@ -341,17 +341,18 @@ int main()
     // second on the console, so nothing is deleted on the way.
     struct Art
     {
-        std::uint32_t icon = 0, large = 0, code = 0, ambient = 0;
+        std::uint32_t icon = 0, large = 0, code = 0, ambient = 0, backdrop = 0;
         std::uint32_t accent = 0; // 0xRRGGBB, from the icon
         int code_width = 0;
-        std::string hash;
+        std::string hash, backdrop_hash;
         std::uint64_t seen = 0; // the last frame it was on screen
     };
     std::map<std::string, Art> textures;
-    std::map<std::string, std::string> hashes; // the current catalog's icon hashes
+    std::map<std::string, std::string> hashes;          // the current catalog's icon hashes
+    std::map<std::string, std::string> backdrop_hashes; // ... and its apps' picture hashes
     const auto release = [](Art &art)
     {
-        for (auto *texture : {&art.icon, &art.large, &art.code, &art.ambient})
+        for (auto *texture : {&art.icon, &art.large, &art.code, &art.ambient, &art.backdrop})
             if (*texture)
                 glDeleteTextures(1, texture);
         art = {};
@@ -361,7 +362,8 @@ int main()
     // longest gives its texture to the new one. Giving a texture new pixels
     // costs about a millisecond on the console; nothing is created or deleted.
     std::size_t icon_budget = 160; // 256 x 256: about 42 MB
-    constexpr std::size_t kLargeBudget = 12, kCodeBudget = 12;
+    // An app's own picture is up to 1920 x 1080 (8 MB as a texture): only a few are kept.
+    constexpr std::size_t kLargeBudget = 12, kCodeBudget = 12, kBackdropBudget = 3;
     std::uint64_t frame_number = 0;
     const auto place = [&](std::uint32_t Art::*slot, std::size_t budget, const std::string &id,
                            const Image &image) -> std::uint32_t
@@ -390,6 +392,12 @@ int main()
             screen.set_art(*victim_id, 0);
         else if (slot == &Art::ambient)
             screen.set_ambient(*victim_id, 0);
+        else if (slot == &Art::backdrop)
+        {
+            // Back to the field made from its icon, until its own picture is asked for again.
+            screen.set_background(*victim_id, 0);
+            screen.set_ambient(*victim_id, victim->ambient);
+        }
         glBindTexture(GL_TEXTURE_2D, texture);
         glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
         glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, image.width, image.height, 0, GL_RGBA,
@@ -468,9 +476,14 @@ int main()
                 requested_icons.clear();
                 catalog_generation = update.generation;
                 hashes.clear();
+                backdrop_hashes.clear();
                 for (const auto &entry : update.snapshot.entries)
+                {
                     if (!entry.icon.empty())
                         hashes[entry.id] = entry.icon_hash;
+                    if (!entry.backdrop.empty())
+                        backdrop_hashes[entry.id] = entry.backdrop_hash;
+                }
                 // Only a picture that changed, or whose app left the catalog, goes.
                 for (auto it = textures.begin(); it != textures.end();)
                 {
@@ -483,6 +496,17 @@ int main()
                     else
                         ++it;
                 }
+                // An app's own picture that the catalog changed (or no longer lists) goes too.
+                for (auto &[id, art] : textures)
+                    if (art.backdrop)
+                    {
+                        const auto listed = backdrop_hashes.find(id);
+                        if (listed == backdrop_hashes.end() || listed->second != art.backdrop_hash)
+                        {
+                            glDeleteTextures(1, &art.backdrop);
+                            art.backdrop = 0;
+                        }
+                    }
                 std::vector<store::App> apps;
                 for (const auto &entry : update.snapshot.entries)
                 {
@@ -495,6 +519,7 @@ int main()
                     apps.back().owner = entry.owner;
                     apps.back().downloads = entry.downloads;
                     apps.back().added = entry.added;
+                    apps.back().backdrop = !entry.backdrop.empty();
                     apps.back().category = entry.category;
                     apps.back().extra = entry.extra;
                     apps.back().console_id = entry.console_id();
@@ -515,6 +540,8 @@ int main()
                     screen.set_icon(id, art.icon);
                     screen.set_art(id, art.large);
                     screen.set_ambient(id, art.ambient);
+                    if (art.backdrop)
+                        screen.set_background(id, art.backdrop);
                     if (art.accent)
                         screen.set_accent(id, hui::gfx::Color::rgb(art.accent));
                 }
@@ -586,6 +613,22 @@ int main()
                         screen.set_accent(update.entry.id, hui::gfx::Color::rgb(art.accent));
                 }
             }
+            else if (update.kind == store::Update::Kind::backdrop)
+            {
+                // An app's own picture, asked for while it was in focus: it replaces the field
+                // made from its icon.
+                const auto listed = backdrop_hashes.find(update.entry.id);
+                if (update.generation == catalog_generation && listed != backdrop_hashes.end() &&
+                    !update.image.rgba.empty() && !textures[update.entry.id].backdrop)
+                {
+                    auto &art = textures[update.entry.id];
+                    art.backdrop_hash = listed->second;
+                    art.seen = frame_number;
+                    art.backdrop =
+                        place(&Art::backdrop, kBackdropBudget, update.entry.id, update.image);
+                    screen.set_background(update.entry.id, art.backdrop);
+                }
+            }
             else if (update.kind == store::Update::Kind::detail)
             {
                 screen.set_detail(update.entry);
@@ -642,6 +685,8 @@ int main()
                 screen.set_developer_qr(link, developer_code);
             }
         }
+        if (!screen.pending_backdrop.empty() && service.request_backdrop(screen.pending_backdrop))
+            screen.pending_backdrop.clear();
         if (!screen.pending_browser_url.empty())
         {
             // "Open page" (L3): the app's page in the console's browser.

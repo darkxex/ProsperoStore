@@ -2301,8 +2301,24 @@ void Screen::update(const InputFrame &raw, float dt, ui::Feedback &feedback)
         stage_previous_ = stage_;
         stage_ = stage;
         stage_fade_.start(0.55f);
+        backdrop_dwell_ = 0.0f;
+        backdrop_asked_.clear();
     }
     stage_fade_.update(dt);
+    // The app's own picture, when the catalog lists one and it is not here yet: asked for after
+    // the focus has stayed a moment (moving along a row asks for nothing), at once when its page
+    // is open.
+    backdrop_dwell_ += dt;
+    if (stage_ >= 0)
+    {
+        const App &shown_app = apps_[static_cast<std::size_t>(stage_)];
+        if (shown_app.backdrop && (!shown_app.background || shown_app.ambient) &&
+            backdrop_asked_ != shown_app.title_id && (details_ || backdrop_dwell_ >= 0.35f))
+        {
+            pending_backdrop = shown_app.title_id;
+            backdrop_asked_ = shown_app.title_id;
+        }
+    }
     tint_.target(stage_ >= 0 ? apps_[static_cast<std::size_t>(stage_)].accent : kMid);
     tint_.update(dt, 3.0f);
     art_clock_ += dt * motion(); // the field's drift stops when motion is reduced
@@ -2455,7 +2471,26 @@ bool Screen::draw_art(gfx::DrawList &list, int index, const Rect &rect, float al
     if (!app.background)
         return false;
     // A full-screen picture keeps 16:9; the window into it drifts.
-    list.image(app.background, rect, drift(art_clock_), kWhite.with_alpha(alpha), radius);
+    if (app.ambient || radius >= 0.5f)
+    {
+        list.image(app.background, rect, drift(art_clock_), kWhite.with_alpha(alpha), radius);
+        return true;
+    }
+    // The app's own picture fades out toward the bottom, as on the website (its mask is a
+    // vertical gradient: opaque down to 28 % of the height, then 78, 50, 25 and 8 % opaque at
+    // 44, 60, 75 and 89 %, and nothing at the foot): one slice of the picture between each pair
+    // of stops, each blending from one end's opacity to the other's.
+    constexpr float kStops[][2] = {{0.0f, 1.0f},   {0.28f, 1.0f},  {0.44f, 0.78f}, {0.60f, 0.5f},
+                                   {0.75f, 0.25f}, {0.89f, 0.08f}, {1.0f, 0.0f}};
+    const Rect window = drift(art_clock_);
+    for (std::size_t i = 0; i + 1 < std::size(kStops); ++i)
+    {
+        const float from = kStops[i][0], to = kStops[i + 1][0];
+        list.image_gradient(
+            app.background, {rect.x, rect.y + rect.h * from, rect.w, rect.h * (to - from)},
+            {window.x, window.y + window.h * from, window.w, window.h * (to - from)},
+            kWhite.with_alpha(alpha * kStops[i][1]), kWhite.with_alpha(alpha * kStops[i + 1][1]));
+    }
     return true;
 }
 

@@ -92,6 +92,10 @@ struct Entry
         return titleid.empty() ? id : titleid;
     }
     std::string version, content_version, format, icon, icon_hash, released, updated, large_icon;
+    // The app's own picture, a WebP behind it as the website shows it: its address and the SHA-256
+    // (64 hexadecimal characters) the signed catalog gives it. Both empty when the app has none, or
+    // from an older catalog.
+    std::string backdrop, backdrop_hash;
     std::string description, license, source, page, artifact, digest, release_notes;
     std::string added; // when the catalog first listed the app; empty from an older catalog
     // The app's shelf, one of the catalog's category keys; empty from an older catalog or for a
