@@ -1,0 +1,4 @@
+v1.6.0
+4fa21912338357f89e4fd51cf2368325b59e9bd9
+https://github.com/webmproject/libwebp.git
+Decoder only: src/dec, the decoding half of src/dsp and src/utils, and the public headers.

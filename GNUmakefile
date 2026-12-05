@@ -4,7 +4,7 @@
 
 APP_DEFINITIONS := GL_GLEXT_PROTOTYPES=1 STORE_NATIVE_CURL=1 HUI_EXTERNAL_LOG=1 STORE_INSTALLER=1 STORE_FILE_WORKER=1
 PACBREW_PACKAGES := libcurl
-APP_INCLUDE_PATHS := src .deps/ps5-opengl/current/include examples/self-update examples/update-check
+APP_INCLUDE_PATHS := src src/third_party/libwebp .deps/ps5-opengl/current/include examples/self-update examples/update-check
 APP_STATIC_ARCHIVES := .deps/ps5-opengl/libps5opengl-group.a
 APP_IMPORT_STUBS := .deps/ps5-opengl/current/lib/libSceAgc.so .deps/ps5-opengl/current/lib/libSceAgcDriver.so build/system-keyboard/libSceCommonDialog.so
 APP_WRAP_SYMBOLS := malloc calloc realloc free posix_memalign malloc_usable_size sceSystemServiceHideSplashScreen
