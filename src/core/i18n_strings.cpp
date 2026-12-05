@@ -1305,6 +1305,8 @@ const Row kStrings[] = {
       "Korumalı alanda kalır", "留在沙盒"}},
     {{"Store files", "Archivos de la tienda", "Fichiers de la boutique", "Arquivos da loja",
       "ストアのファイル", "Store-Dateien", "Store-bestanden", "Mağaza dosyaları", "商店文件"}},
+    {{"Stores", "Tiendas", "Boutiques", "Lojas", "ストア", "Stores", "Stores", "Mağazalar",
+      "商店"}},
     {{"Switch a custom catalog on first", "Activa primero un catálogo propio",
       "Activez d'abord un catalogue personnalisé", "Ative primeiro um catálogo personalizado",
       "先にカスタムカタログをオンにしてください", "Schalte zuerst einen eigenen Katalog ein",

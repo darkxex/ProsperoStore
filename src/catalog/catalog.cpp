@@ -197,7 +197,7 @@ bool read_entry(yyjson_val *value, Entry &entry, bool detail)
     entry.category =
         known_word(value, "category",
                    {"console-ports", "pc-ports", "homebrew-games", "emulators", "streaming",
-                    "video", "music", "ai", "utilities", "tools", "showcases"});
+                    "video", "music", "store", "ai", "utilities", "tools", "showcases"});
     // The index carries the short description too, which the search reads. A shape or a length
     // this version does not expect leaves it empty, never a reason to refuse the app.
     entry.description.clear();

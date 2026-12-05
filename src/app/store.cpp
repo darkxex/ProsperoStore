@@ -147,6 +147,7 @@ constexpr std::pair<std::string_view, std::string_view> kCategories[] = {
     {"streaming", "Game streaming"},
     {"video", "Video & TV"},
     {"music", "Music & audio"},
+    {"store", "Stores"},
     {"ai", "AI"},
     {"utilities", "Utilities"},
     {"tools", "Tools & tests"},
