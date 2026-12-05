@@ -157,6 +157,10 @@ bool read_entry(yyjson_val *value, Entry &entry, bool detail)
                 entry.conflicts.emplace_back(yyjson_get_str(other), yyjson_get_len(other));
         }
     }
+    // Optional; anything but a true boolean means the app may go to any location.
+    if (auto *internal = yyjson_obj_get(value, "internalOnly");
+        internal && yyjson_is_bool(internal))
+        entry.internal_only = yyjson_get_bool(internal);
     if (!entry.icon.empty() && !api_url(entry.icon))
         return false;
     if (!entry.large_icon.empty() && !api_url(entry.large_icon))
@@ -170,11 +174,36 @@ bool read_entry(yyjson_val *value, Entry &entry, bool detail)
             return false;
         entry.size = yyjson_get_uint(size);
     }
+    // Optional, and only in the index. Anything this version does not understand is left out: it is
+    // never a reason to refuse the app.
+    entry.owner.clear();
+    if (auto *owner = yyjson_obj_get(value, "owner");
+        owner && yyjson_is_str(owner) && yyjson_get_len(owner) <= 64)
+    {
+        const std::string_view name(yyjson_get_str(owner), yyjson_get_len(owner));
+        const auto account_char = [](unsigned char c)
+        {
+            return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') ||
+                   c == '-' || c == '_' || c == '.';
+        };
+        if (std::all_of(name.begin(), name.end(), account_char))
+            entry.owner = std::string(name);
+    }
+    entry.downloads.reset();
+    if (auto *downloads = yyjson_obj_get(value, "downloads");
+        downloads && yyjson_is_uint(downloads) && yyjson_get_uint(downloads) <= 1000000000000ull)
+        entry.downloads = yyjson_get_uint(downloads);
     entry.sandbox = known_word(value, "sandbox", {"stays", "leaves", "unclear"});
     entry.category =
         known_word(value, "category",
                    {"console-ports", "pc-ports", "homebrew-games", "emulators", "streaming",
                     "video", "music", "ai", "utilities", "tools", "showcases"});
+    // The index carries the short description too, which the search reads. A shape or a length
+    // this version does not expect leaves it empty, never a reason to refuse the app.
+    entry.description.clear();
+    if (auto *text = yyjson_obj_get(value, "description");
+        text && yyjson_is_str(text) && yyjson_get_len(text) <= 2048)
+        entry.description.assign(yyjson_get_str(text), yyjson_get_len(text));
     if (!detail)
         return true;
     // The safety facts are advice shown beside the app; a shape this version doesn't know is
@@ -255,7 +284,11 @@ bool record_id(std::string_view value)
 
 bool title_id(std::string_view value)
 {
-    return value.size() == 9 && value.starts_with("PPSA") &&
+    // Four capitals and five digits, as ShadowMountPlus registers them. PS4 (CUSA) and system
+    // (NPXS) titles are not apps of this catalog.
+    return value.size() == 9 && !value.starts_with("CUSA") && !value.starts_with("NPXS") &&
+           std::all_of(value.begin(), value.begin() + 4,
+                       [](char c) { return c >= 'A' && c <= 'Z'; }) &&
            std::all_of(value.begin() + 4, value.end(), [](char c) { return c >= '0' && c <= '9'; });
 }
 
@@ -651,6 +684,72 @@ bool parse_detail(std::string_view body, std::string_view expected, Entry &out, 
     return true;
 }
 
+bool parse_self_release(std::string_view body, Entry &out, std::string &error)
+{
+    error = "The release response is invalid";
+    Json json;
+    auto *root = json.read(body, kDetailLimit * 8);
+    if (!root || !yyjson_is_obj(root))
+        return false;
+    const auto flag = [&](const char *key)
+    {
+        auto *value = yyjson_obj_get(root, key);
+        return value && yyjson_is_bool(value) && yyjson_get_bool(value);
+    };
+    std::string tag;
+    if (flag("draft") || flag("prerelease") || !field(root, "tag_name", tag, 32, true))
+        return false;
+    // v1.000.114 is the release of contentVersion 01.000.114.
+    const std::string_view number = std::string_view(tag).substr(1);
+    if (!tag.starts_with('v') || number.size() != 9 ||
+        !std::all_of(number.begin(), number.end(),
+                     [](char c) { return (c >= '0' && c <= '9') || c == '.'; }) ||
+        number[1] != '.' || number[5] != '.')
+        return false;
+    Entry entry;
+    entry.id = "PPSA99000";
+    entry.name = "ProsperoStore";
+    entry.status = "available";
+    entry.format = "zip";
+    entry.version = std::string(number);
+    entry.content_version = "0" + entry.version;
+    if (!version(entry.content_version))
+        return false;
+    const std::string prefix =
+        "https://github.com/darkxex/ProsperoStore/releases/download/" + tag + "/";
+    auto *assets = yyjson_obj_get(root, "assets");
+    if (!assets || !yyjson_is_arr(assets))
+        return false;
+    std::size_t index = 0, count = 0;
+    yyjson_val *asset = nullptr;
+    yyjson_arr_foreach(assets, index, count, asset)
+    {
+        std::string name, address, digest;
+        auto *bytes = yyjson_obj_get(asset, "size");
+        if (!yyjson_is_obj(asset) || !field(asset, "name", name, 128) || name != "PPSA99000.zip")
+            continue;
+        std::array<std::uint8_t, 32> check{};
+        if (!field(asset, "browser_download_url", address, 512, true) ||
+            address != prefix + "PPSA99000.zip" || !field(asset, "digest", digest, 71, true) ||
+            !digest.starts_with("sha256:") ||
+            !hex_bytes(std::string_view(digest).substr(7), check) || !bytes ||
+            !yyjson_is_uint(bytes) || yyjson_get_uint(bytes) == 0 ||
+            yyjson_get_uint(bytes) > kArtifactLimit)
+            return false;
+        entry.artifact = std::move(address);
+        entry.digest = digest.substr(7);
+        entry.size = yyjson_get_uint(bytes);
+        std::string notes;
+        if (field(root, "body", notes, 32768))
+            entry.release_notes = std::move(notes);
+        out = std::move(entry);
+        error.clear();
+        return true;
+    }
+    error = "The release has no PPSA99000.zip";
+    return false;
+}
+
 bool parse_installed(std::string_view body, Entry &out, std::string &error)
 {
     error = "Installed app metadata is invalid";
@@ -770,10 +869,10 @@ bool parse_journal(std::string_view body, Journal &out, std::string &error)
     const auto &state = candidate.state;
     const bool placing = operation == "install" || operation == "update";
     if (!(placing && state == "staging") && !(operation == "install" && state == "activate") &&
-        !(operation == "update" && state == "swap") &&
+        !(operation == "update" && (state == "swap" || state == "overwrite")) &&
         !(operation == "uninstall" && state == "remove"))
         return false;
-    if ((state == "activate" || state == "swap") &&
+    if ((state == "activate" || state == "swap" || state == "overwrite") &&
         (candidate.content_version.empty() || candidate.digest.empty()))
         return false;
     out = std::move(candidate);

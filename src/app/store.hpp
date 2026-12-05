@@ -16,6 +16,9 @@
 #include "ui/motion.hpp"
 #include "gfx/draw_list.hpp"
 
+#include <algorithm>
+#include <functional>
+#include <tuple>
 #include <map>
 #include <string>
 #include <vector>
@@ -23,6 +26,9 @@
 
 namespace store
 {
+
+// The console's internal storage, where an app with "internalOnly" in the catalog is installed.
+inline const std::string kInternalLocation = "/data/homebrew";
 
 struct App
 {
@@ -42,12 +48,19 @@ struct App
     bool local_only = false;
     std::uint32_t art = 0; // the full-size picture, once the page has asked for it
     std::string folded_name = {}, folded_author = {}; // for sorting and search
+    // Everything the search looks in but the category's name: the title ID, the description, the
+    // kind and the category's key, folded for search (no case, no accents).
+    std::string folded_search = {};
     // The app's key art (its home-screen background, 16:9) and the colour the
     // screen leans toward while it is in focus.
     std::uint32_t background = 0;
     bool ambient = false; // the background was made from the icon (make_ambient)
     hui::gfx::Color accent = hui::gfx::Color::rgb(0x42358f);
     std::uint64_t size = 0;
+    // From the catalog's index: the GitHub account the developer is grouped under (empty when the
+    // catalog doesn't say), and how many times GitHub has served the release file (unset: unknown).
+    std::string owner = {};
+    std::optional<std::uint64_t> downloads = {};
     std::string added = {};    // when the catalog first listed it
     std::string category = {}; // its shelf: a catalog category key, or empty
     bool extra = false;        // from the custom catalog: it has no likes or comments
@@ -79,6 +92,12 @@ struct Order
     // The install puts this app where another one with the same title ID is: its version need
     // not be newer, because it is a different app.
     bool replace = false;
+    // An app that asks for internal storage was installed elsewhere: once the new copy is in
+    // place, the older one in this location is uninstalled. Empty for every other order.
+    std::string remove_after;
+    // An update that lays the new files over the installed folder and keeps what they don't
+    // replace, instead of putting a new folder in place of it.
+    bool overwrite = false;
 };
 // What the player chose, kept in /data/prosperostore/settings.txt.
 struct Settings
@@ -176,7 +195,7 @@ class Screen
     // A developer's page: every app by one developer, opened from an app's page (R3) and
     // left with Circle. The link is the developer's (catalog::developer_link); the frame
     // loop turns the pending one into a code.
-    bool open_developer(const std::string &author);
+    bool open_developer(const std::string &key, const std::string &name);
     const std::string &developer() const
     {
         return developer_;
@@ -196,13 +215,16 @@ class Screen
     void notify(std::string title, std::string body);
     // A newer ProsperoStore is listed: asked once each time the store opens
     // (Update now / What's new / Skip), with the release notes in a view of their own.
-    void offer_store_update(std::string version);
+    // release: set when the catalog could not be reached and the offer comes from GitHub's newest
+    // release instead (Service::check_store_release); empty when the catalog lists the update.
+    void offer_store_update(std::string version, catalog::Entry release = {});
     // Whether this build and this console can install (reason says why not),
     // whether running apps can be told apart (updates and uninstalls need it),
     // and the scanned folder new apps go to.
     void set_installer(bool available, bool guard, std::string reason, std::string location);
     void set_activity(Activity activity);
-    void finish_job(bool ok, bool restart, std::string title, std::string body);
+    void finish_job(bool ok, bool restart, std::string title, std::string body,
+                    std::function<std::pair<std::string, std::string>()> describe = {});
     void set_settings(Settings settings)
     {
         active_catalogs_ =
@@ -334,7 +356,8 @@ class Screen
         name,
         released,
         updated,
-        liked // offered once the likes are known
+        liked,     // offered once the likes are known
+        downloaded // offered once some app has a download count
     };
     static constexpr int kSections = 7;
     // What the card and the banner print, fitted once per catalog, not per frame.
@@ -399,6 +422,7 @@ class Screen
     void layout(const hui::ui::Fonts &fonts);
     void draw_top_bar(const hui::ui::Fonts &fonts);
     void draw_stage(const hui::ui::Fonts &fonts);
+    void draw_sort_label(const hui::ui::Fonts &fonts, float right, float y);
     void draw_section_header(const hui::ui::Fonts &fonts);
     void draw_tile(const hui::ui::Fonts &fonts, int index, unsigned layers);
     void rows_in_view(float scroll, int &first, int &last) const;
@@ -422,6 +446,12 @@ class Screen
     bool social_shown() const
     {
         return settings_.show_comments && likes_known_;
+    }
+    // Some app has a download count above zero: the orders and shelves that rank by it are offered.
+    bool downloads_known() const
+    {
+        return std::any_of(apps_.begin(), apps_.end(),
+                           [](const App &app) { return app.downloads.value_or(0) > 0; });
     }
     // An app's counts while they are shown (none listed is zero), else null.
     const social::Counts *counts_of(const App &app) const;
@@ -471,10 +501,13 @@ class Screen
     {
         bool ok = false;
         std::string title, body;
+        // Writes title and body again in the language in use, when it changes.
+        std::function<std::pair<std::string, std::string>()> describe;
     };
     std::vector<Done> history_;
     bool panel_ = false;
     int panel_tab_ = 1, queue_focus_ = 0, queue_first_ = 0, setting_focus_ = 0;
+    bool tabs_focus_ = false; // the panel's focus is on its rooms at the top, not in a room
     hui::tween::Spring panel_value_;
     hui::ui::TextView about_, news_view_;
     std::vector<catalog::News> news_;
@@ -493,6 +526,7 @@ class Screen
         disable_signatures,
         store_update,
         replace,
+        update_mode,   // ask_id_ is the app: update over its folder, or install clean
         remove_catalog // ask_id_ is the catalog's name
     } ask_ = Ask::none;
     enum class StoreOffer
@@ -503,6 +537,7 @@ class Screen
         done
     } store_offer_ = StoreOffer::none;
     std::string store_offer_version_;
+    catalog::Entry store_offer_release_;
     float store_offer_wait_ = 0.0f;
     bool store_offer_detail_asked_ = false, store_offer_notes_ = false, notes_open_ = false;
     bool store_update_wanted_ = false; // "Update now" was chosen: ordered once it can be
@@ -529,12 +564,16 @@ class Screen
     bool fits_stale_ = true, placed_ = false, loading_ = true;
     int counts_[kSections] = {};
     hui::gfx::Rect chips_[kSections] = {};
+    hui::gfx::Rect rooms_[5] = {}; // the panel's rooms, in its top bar
+    float room_size_ = 22.0f;
     std::string status_ = "Connecting to the catalog...";
     system::Inventory inventory_;
     bool inventory_ready_ = false, catalog_current_ = false;
     std::string query_;
     std::string category_; // the category a grid section is narrowed to; empty for all
-    std::string developer_, developer_link_, developer_qr_link_;
+    // developer_ is the key the apps are grouped by (developer_key); developer_name_ is what the
+    // header says, the author's name on the app the page was opened from.
+    std::string developer_, developer_name_, developer_link_, developer_qr_link_;
     bool developer_support_ = false; // the link is a place to support them
     std::uint32_t developer_qr_ = 0;
     void close_developer();
@@ -544,7 +583,9 @@ class Screen
     Sort sort_ = Sort::name;
 
     Zone zone_ = Zone::grid;
+    bool focus_moved_ = false; // the player has moved the focus in the grid since the store opened
     int section_ = 0, focus_ = 0, banner_ = 0, banner_previous_ = 0;
+    int stage_pin_ = -1; // the app the stage keeps when the focus climbs from a shelf
     bool details_ = false, quit_ = false;
     // Closing the store: Circle held on the home page, a bar filling until it closes. The
     // hold must begin there, so leaving a page with Circle never runs on into closing.
@@ -553,7 +594,7 @@ class Screen
     float time_ = 0.0f, banner_clock_ = 0.0f;
     hui::tween::Spring scroll_, page_, banner_focus_, plate_;
     hui::tween::Timer banner_fade_, swap_;
-    hui::ui::SpringRect ring_, chip_pill_;
+    hui::ui::SpringRect ring_, chip_pill_, room_pill_;
     hui::tween::Spring ring_radius_;
     hui::ui::Pulse nudge_, press_;
     float nudge_x_ = 0.0f, nudge_y_ = 0.0f;
@@ -565,6 +606,8 @@ class Screen
         std::string title;
         int start = 0, count = 0, pos = 0;
         bool ranked = false; // "Most liked": each tile says its place
+        // "Most downloaded": each tile says its place and its downloads, and keeps its likes.
+        bool downloaded = false;
         hui::ui::Scroller scroll;
     };
     std::vector<Shelf> shelves_;

@@ -9,6 +9,7 @@
 #include "system/inventory.hpp"
 #include <atomic>
 #include <deque>
+#include <functional>
 #include <mutex>
 #include <optional>
 #include <pthread.h>
@@ -47,6 +48,8 @@ struct Update
     system::Inventory installed;
     std::uint64_t generation = 0;
     std::string message;
+    // job: writes message and detail again in the language in use now, for the history
+    std::function<std::pair<std::string, std::string>()> describe;
     bool ok = false;
     bool restart = false; // the store updated itself: restart to finish
     bool close = false;   // the update helper has the go-ahead: the store must close now
@@ -108,8 +111,11 @@ class Service
     void report_frames(std::string report);
     // Never block: false means "ask again next frame" (or the queue is full).
     // location is the scanned folder that holds, or will hold, the app's folder.
+    // remove_after: a location whose copy of the app is uninstalled once this install is done.
+    // overwrite: an update that lays the new files over the installed folder (Request::overwrite).
     bool request_install(const catalog::Entry &entry, const std::string &location,
-                         bool replace = false);
+                         bool replace = false, const std::string &remove_after = {},
+                         bool overwrite = false);
     bool request_uninstall(const std::string &id, const std::string &location,
                            const std::string &console_id = {});
     // Takes over an app installed by hand (a receipt is written, nothing else).
@@ -141,7 +147,9 @@ class Service
         } kind = Kind::install;
         catalog::Entry entry;
         std::string location;
-        bool replace = false; // a different app with this title ID is installed there
+        bool replace = false;     // a different app with this title ID is installed there
+        std::string remove_after; // see Order::remove_after
+        bool overwrite = false;   // see Order::overwrite
     };
     static void *entry(void *self);
     static void *icon_entry(void *self);
@@ -151,6 +159,8 @@ class Service
     void run_installer();
     void publish(Update update);
     void check_store_update();
+    // The catalog can't be reached: GitHub's newest release is asked about instead.
+    void check_store_release();
     bool enqueue(Job job);
     // notes: what the user should check in ShadowMountPlus's settings, in plain words.
     bool load_policy(system::ScanPolicy &policy, std::vector<std::string> *notes = nullptr) const;

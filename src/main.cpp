@@ -491,6 +491,8 @@ int main()
                                     entry.released, entry.updated});
                     apps.back().available_version = entry.content_version;
                     apps.back().size = entry.size;
+                    apps.back().owner = entry.owner;
+                    apps.back().downloads = entry.downloads;
                     apps.back().added = entry.added;
                     apps.back().category = entry.category;
                     apps.back().extra = entry.extra;
@@ -521,7 +523,7 @@ int main()
             else if (update.kind == store::Update::Kind::notice)
                 screen.notify(std::move(update.message), std::move(update.detail));
             else if (update.kind == store::Update::Kind::store_update)
-                screen.offer_store_update(std::move(update.message));
+                screen.offer_store_update(std::move(update.message), std::move(update.entry));
             else if (update.kind == store::Update::Kind::news)
                 screen.set_news(std::move(update.news));
             else if (update.kind == store::Update::Kind::setup)
@@ -554,7 +556,7 @@ int main()
                                    update.message.c_str(), update.detail.c_str());
 #endif
                 screen.finish_job(update.ok, update.restart, std::move(update.message),
-                                  std::move(update.detail));
+                                  std::move(update.detail), std::move(update.describe));
             }
             else if (update.kind == store::Update::Kind::locations)
                 screen.set_locations(std::move(update.locations));
@@ -660,7 +662,8 @@ int main()
         {
             const bool accepted =
                 order.kind == store::Order::Kind::install
-                    ? service.request_install(order.entry, order.location, order.replace)
+                    ? service.request_install(order.entry, order.location, order.replace,
+                                              order.remove_after, order.overwrite)
                 : order.kind == store::Order::Kind::adopt
                     ? service.request_adopt(order.entry, order.location)
                 : order.kind == store::Order::Kind::uninstall

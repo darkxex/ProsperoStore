@@ -253,6 +253,9 @@ const Row kStrings[] = {
     {{"Checking your library", "Comprobando tu biblioteca", "Vérification de votre bibliothèque",
       "Verificando sua biblioteca", "ライブラリを確認中", "Deine Bibliothek wird geprüft",
       "Je bibliotheek controleren", "Kitaplığınız denetleniyor", "正在检查你的库"}},
+    {{"Clean install", "Instalación limpia", "Installation propre", "Instalação limpa",
+      "クリーンインストール", "Saubere Installation", "Schone installatie", "Temiz kurulum",
+      "全新安装"}},
     {{"Close", "Cerrar", "Fermer", "Fechar", "閉じる", "Schließen", "Sluiten", "Kapat", "关闭"}},
     {{"Close ProsperoStore and open it again to finish. If the old version opens, restart the "
       "console first.",
@@ -727,6 +730,9 @@ const Row kStrings[] = {
     {{"More by this developer", "Más de este desarrollador", "Plus de ce développeur",
       "Mais deste desenvolvedor", "この開発者の他のアプリ", "Mehr von diesem Entwickler",
       "Meer van deze ontwikkelaar", "Bu geliştiricinin diğer uygulamaları", "此开发者的更多应用"}},
+    {{"Most downloaded", "Más descargados", "Les plus téléchargés", "Mais baixados",
+      "ダウンロード数が多い", "Meistgeladen", "Meest gedownload", "En çok indirilenler",
+      "下载最多"}},
     {{"Most liked", "Más votados", "Les plus aimés", "Mais apreciados", "人気", "Beliebteste",
       "Meest geliket", "En çok beğenilenler", "最受欢迎"}},
     {{"Music & audio", "Música y audio", "Musique et audio", "Música e áudio", "音楽・オーディオ",
@@ -958,6 +964,38 @@ const Row kStrings[] = {
       "Drücke Options und öffne Neuigkeiten, um sie zu lesen.",
       "Druk op Options en open Nieuws om het te lezen.",
       "Okumak için Options'a basıp Haberler'i açın.", "按 Options 键并打开“动态”进行阅读。"}},
+    {{"Quick update", "Actualización rápida", "Mise à jour rapide", "Atualização rápida",
+      "クイック更新", "Schnelles Update", "Snelle update", "Hızlı güncelleme", "快速更新"}},
+    {{"Quick update keeps your settings and other files. Clean install replaces the whole folder.",
+      "La actualización rápida conserva tu configuración y demás archivos. La instalación limpia "
+      "reemplaza toda la carpeta.",
+      "La mise à jour rapide conserve vos réglages et autres fichiers. L'installation propre "
+      "remplace tout le dossier.",
+      "A atualização rápida mantém suas configurações e outros arquivos. A instalação limpa "
+      "substitui a pasta inteira.",
+      "クイック更新は設定などのファイルをそのまま残します。クリーンインストールはフォルダ全体を置き"
+      "換えます。",
+      "Das schnelle Update behält deine Einstellungen und andere Dateien. Die saubere Installation "
+      "ersetzt den ganzen Ordner.",
+      "De snelle update behoudt je instellingen en andere bestanden. De schone installatie "
+      "vervangt de hele map.",
+      "Hızlı güncelleme ayarlarınızı ve diğer dosyalarınızı korur. Temiz kurulum klasörün tamamını "
+      "değiştirir.",
+      "快速更新会保留你的设置和其他文件。全新安装会替换整个文件夹。"}},
+    {{"The older copy in {0} was removed.", "La copia anterior en {0} se eliminó.",
+      "L'ancienne copie dans {0} a été supprimée.", "A cópia anterior em {0} foi removida.",
+      "{0}の古いコピーを削除しました。", "Die ältere Kopie in {0} wurde entfernt.",
+      "De oudere kopie in {0} is verwijderd.", "{0} konumundaki eski kopya kaldırıldı.",
+      "{0} 中的旧副本已删除。"}},
+    {{"The older copy in {0} could not be removed: uninstall it from there.",
+      "No se pudo eliminar la copia anterior en {0}: desinstálala desde ahí.",
+      "L'ancienne copie dans {0} n'a pas pu être supprimée : désinstallez-la depuis cet endroit.",
+      "Não foi possível remover a cópia anterior em {0}: desinstale-a de lá.",
+      "{0}の古いコピーを削除できませんでした。そこからアンインストールしてください。",
+      "Die ältere Kopie in {0} konnte nicht entfernt werden: Deinstalliere sie dort.",
+      "De oudere kopie in {0} kon niet worden verwijderd: verwijder haar vanaf die locatie.",
+      "{0} konumundaki eski kopya kaldırılamadı: oradan kaldırın.",
+      "无法删除 {0} 中的旧副本：请从该位置卸载。"}},
     {{"Previous folder kept in {0}.", "Carpeta anterior conservada en {0}.",
       "Dossier précédent conservé dans {0}.", "Pasta anterior mantida em {0}.",
       "以前のフォルダを{0}に保管しました。", "Vorheriger Ordner gespeichert in {0}.",
@@ -1479,6 +1517,35 @@ const Row kStrings[] = {
       "Typ eigenaar/repository of het https://-adres van een catalogus.",
       "Sahip/depo ya da bir kataloğun https:// adresini yazın.",
       "请输入 所有者/仓库，或目录的 https:// 地址。"}},
+    {{"Update {0}?", "¿Actualizar {0}?", "Mettre à jour {0} ?", "Atualizar {0}?",
+      "{0}を更新しますか?", "{0} aktualisieren?", "{0} bijwerken?", "{0} güncellensin mi?",
+      "要更新 {0} 吗？"}},
+    {{"You have {0}. The catalog can't be reached, so this comes from the project's GitHub release "
+      "and is checked against the SHA-256 digest GitHub lists for it. ProsperoStore closes when it "
+      "is installed.",
+      "Tienes {0}. No se puede acceder al catálogo, así que esta versión viene del release del "
+      "proyecto en GitHub y se comprueba con el hash SHA-256 que GitHub lista para ella. "
+      "ProsperoStore se cierra cuando se instala.",
+      "Vous avez {0}. Le catalogue est injoignable : cette version vient de la release du projet "
+      "sur GitHub et est vérifiée avec l'empreinte SHA-256 que GitHub indique. ProsperoStore se "
+      "ferme une fois installée.",
+      "Você tem {0}. Não foi possível acessar o catálogo, então esta versão vem do release do "
+      "projeto no GitHub e é verificada com o hash SHA-256 que o GitHub lista para ela. O "
+      "ProsperoStore fecha quando ela é instalada.",
+      "現在のバージョンは{0}"
+      "です。カタログに接続できないため、プロジェクトのGitHubリリースから取得し、GitHubが示すSHA-"
+      "256ダイジェストで検証します。インストールが終わるとProsperoStoreは閉じます。",
+      "Du hast {0}. Der Katalog ist nicht erreichbar, daher stammt dieses Update aus dem "
+      "GitHub-Release des Projekts und wird mit dem SHA-256-Hash geprüft, den GitHub dafür angibt. "
+      "ProsperoStore schließt sich, wenn es installiert ist.",
+      "Je hebt {0}. De catalogus is niet bereikbaar, dus deze update komt uit de GitHub-release "
+      "van het project en wordt gecontroleerd met de SHA-256-hash die GitHub ervoor opgeeft. "
+      "ProsperoStore sluit als het is geïnstalleerd.",
+      "{0} sürümünü kullanıyorsunuz. Kataloğa ulaşılamıyor; bu güncelleme projenin GitHub "
+      "sürümünden gelir ve GitHub'ın bildirdiği SHA-256 özetiyle doğrulanır. Kurulunca "
+      "ProsperoStore kapanır.",
+      "你当前的版本是 {0}。无法连接目录，因此此更新来自项目的 GitHub 发布版，并用 GitHub 提供的 "
+      "SHA-256 摘要校验。安装完成后 ProsperoStore 会关闭。"}},
     {{"Your own catalogs. With both on, their apps are added.",
       "Tus propios catálogos. Con ambos activos, sus apps se añaden.",
       "Vos propres catalogues. Avec les deux activés, leurs apps sont ajoutées.",
@@ -1834,6 +1901,12 @@ const Row kStrings[] = {
       "{0} beğeni", "{0} 个点赞"}},
     {{"{0} likes", "{0} me gusta", "{0} j'aime", "{0} gostos", "いいね {0}件", "{0} Likes",
       "{0} likes", "{0} beğeni", "{0} 个点赞"}},
+    {{"{0} total download", "{0} descarga en total", "{0} téléchargement au total",
+      "{0} download no total", "累計ダウンロード {0}件", "{0} Download insgesamt",
+      "{0} download in totaal", "toplam {0} indirme", "共 {0} 次下载"}},
+    {{"{0} total downloads", "{0} descargas en total", "{0} téléchargements au total",
+      "{0} downloads no total", "累計ダウンロード {0}件", "{0} Downloads insgesamt",
+      "{0} downloads in totaal", "toplam {0} indirme", "共 {0} 次下载"}},
     {{"{0} of its {1} helper programs that run outside the sandbox have not been reviewed by the "
       "catalog's maintainers.",
       "{0} de sus {1} programas auxiliares que se ejecutan fuera del sandbox no han sido revisados "

@@ -112,13 +112,16 @@ constexpr float kLift = 0.06f; // how much the focused tile grows
 constexpr int kColumns = 4;
 constexpr float kGridTileW = (kWidth - 2.0f * kMargin - (kColumns - 1) * kTileGap) / kColumns;
 constexpr float kGridTileH = kGridTileW * 9.0f / 16.0f;
-constexpr float kHeaderY = 206.0f;
+constexpr float kHeaderY =
+    176.0f; // the section title's baseline, above where the tiles are clipped
 constexpr float kGridTop = 248.0f;
 constexpr float kRowPitch = kGridTileH + 32.0f;
 constexpr float kViewBottom = 984.0f; // tiles end above the hint row
 constexpr float kFadeFoot = 44.0f;
 constexpr float kFadeHead = 24.0f;
-constexpr float kTabH = 44.0f; // the sections in the top bar
+constexpr float kTabH = 44.0f;    // the sections in the top bar
+constexpr float kRoomsY = 150.0f; // the centre line of the panel's rooms, its own top bar
+constexpr const char *kRoomNames[] = {"Downloads", "Settings", "Catalogs", "About", "News"};
 
 // The product page: key art behind, words on the left, a glass panel on the right.
 constexpr Rect kPageIcon{96.0f, 146.0f, 144.0f, 144.0f};
@@ -218,6 +221,39 @@ std::string folded(std::string text)
     return text;
 }
 
+// The text as the search compares it: lower case and no accents (the Latin-1 letters), so
+// "emulacion" finds "Emulación". Anything else is kept as it is.
+std::string search_fold(std::string_view text)
+{
+    // U+00C0 .. U+00FF as the letter without its accent; a space where there is none.
+    constexpr std::string_view kBase =
+        "aaaaaa ceeeeiiii nooooo  uuuuy  aaaaaa ceeeeiiii nooooo  uuuuy y";
+    static_assert(kBase.size() == 64);
+    std::string out;
+    out.reserve(text.size());
+    for (std::size_t i = 0; i < text.size(); ++i)
+    {
+        const auto c = static_cast<unsigned char>(text[i]);
+        if (c < 128)
+        {
+            out += static_cast<char>(std::tolower(c));
+            continue;
+        }
+        if (c == 0xC3 && i + 1 < text.size())
+        {
+            const auto d = static_cast<unsigned char>(text[i + 1]);
+            if (d >= 0x80 && d <= 0xBF && kBase[d - 0x80] != ' ')
+            {
+                out += kBase[d - 0x80];
+                ++i;
+                continue;
+            }
+        }
+        out += static_cast<char>(c);
+    }
+    return out;
+}
+
 // "31.8 MB", "548 GB": sizes as people say them.
 std::string size_text(std::uint64_t bytes)
 {
@@ -270,6 +306,12 @@ void like_sign(gfx::DrawList &list, float x, float cy, float size, Color ink)
     list.triangle({x, cy - size * 0.5f, size, size * 0.9f}, ink);
 }
 
+// The download sign: an arrow head pointing down, the like sign turned over.
+void download_sign(gfx::DrawList &list, float x, float cy, float size, Color ink)
+{
+    list.triangle({x, cy - size * 0.45f, size, size * 0.9f}, ink, 0.0f, 3.14159f);
+}
+
 // The comment sign: a speech bubble.
 void comment_sign(gfx::DrawList &list, float x, float cy, float size, Color ink)
 {
@@ -283,6 +325,44 @@ void comment_sign(gfx::DrawList &list, float x, float cy, float size, Color ink)
 std::string likes_text(std::uint32_t count)
 {
     return trn(count, "{0} like", "{0} likes");
+}
+
+// "01.000.113" as "v1.0.113": each part without its leading zeros.
+std::string short_version(const std::string &version)
+{
+    std::string out = "v";
+    std::size_t start = 0;
+    while (start <= version.size())
+    {
+        auto end = version.find('.', start);
+        if (end == std::string::npos)
+            end = version.size();
+        std::string part = version.substr(start, end - start);
+        const auto first = part.find_first_not_of('0');
+        part = first == std::string::npos ? "0" : part.substr(first);
+        out += part;
+        if (end == version.size())
+            break;
+        out += '.';
+        start = end + 1;
+    }
+    return out;
+}
+
+// How many times GitHub has served an app's release file: every download of it, so reinstalls and
+// downloads outside the store are in it. Said as downloads, never as installs.
+std::string downloads_text(std::uint64_t count)
+{
+    return trn(count, "{0} total download", "{0} total downloads");
+}
+
+// What the apps of one developer are grouped under: the GitHub account that owns them (the
+// website's developer page), without regard to case, so one developer who credits themselves two
+// ways is still one. An app the catalog gives no account for (a reservation, a custom catalog)
+// goes under its author's name.
+std::string developer_key(const App &app)
+{
+    return app.owner.empty() ? app.author : folded(app.owner);
 }
 
 std::string comments_text(std::uint32_t count)
@@ -348,9 +428,9 @@ Screen::Screen() : theme_(farlight_theme())
     about_.style.panel = false;
     about_.style.focus_ring = false;
     about_.style.padding = 4;
-    about_.set_bounds({636.0f, 350.0f, 1150.0f, 570.0f});
+    about_.set_bounds({136.0f, 414.0f, 1648.0f, 506.0f});
     news_view_.style = about_.style;
-    news_view_.set_bounds({636.0f, 212.0f, 1150.0f, 708.0f});
+    news_view_.set_bounds({136.0f, 276.0f, 1648.0f, 644.0f});
     toasts_.style.theme = theme_;
     toasts_.style.frosted = true;
     toasts_.style.duration = kToastSeconds;
@@ -376,10 +456,11 @@ void Screen::set_setup_notes(std::vector<std::string> notes)
                  kToastSeconds);
 }
 
-void Screen::offer_store_update(std::string version)
+void Screen::offer_store_update(std::string version, catalog::Entry release)
 {
     if (store_offer_ != StoreOffer::none)
         return;
+    store_offer_release_ = std::move(release);
     store_offer_version_ = std::move(version);
     store_offer_ = StoreOffer::waiting;
     store_offer_wait_ = 0.0f;
@@ -389,10 +470,14 @@ void Screen::open_store_offer(ui::Feedback &feedback)
 {
     const auto self = std::find_if(apps_.begin(), apps_.end(),
                                    [&](const auto &app) { return app.title_id == self_id_; });
-    const std::string notes =
-        self != apps_.end() && self->detail ? self->detail->release_notes : std::string{};
+    const bool from_release = !store_offer_release_.artifact.empty();
+    const std::string notes = from_release ? store_offer_release_.release_notes
+                              : self != apps_.end() && self->detail ? self->detail->release_notes
+                                                                    : std::string{};
     // The version as the console writes it (01.000.010), when the catalog gives it.
-    if (self != apps_.end() && !self->available_version.empty())
+    if (from_release)
+        store_offer_version_ = store_offer_release_.content_version;
+    else if (self != apps_.end() && !self->available_version.empty())
         store_offer_version_ = self->available_version;
     store_offer_notes_ = !notes.empty();
     if (store_offer_notes_)
@@ -426,13 +511,17 @@ void Screen::open_store_offer(ui::Feedback &feedback)
         buttons.push_back({trs("What's new")});
     buttons.push_back({trs("Update now"), ui::ButtonKind::primary});
     const int update_now = static_cast<int>(buttons.size()) - 1;
-    dialog_.open({ui::StatusKind::info,
-                  trf("ProsperoStore {0} is available", {store_offer_version_}),
-                  trf("You have {0}. The update is checked against the signed catalog, and "
-                      "ProsperoStore closes when it is installed.",
-                      {self_version_}),
-                  std::move(buttons), update_now},
-                 feedback);
+    dialog_.open(
+        {ui::StatusKind::info, trf("ProsperoStore {0} is available", {store_offer_version_}),
+         from_release ? trf("You have {0}. The catalog can't be reached, so this comes from the "
+                            "project's GitHub release and is checked against the SHA-256 digest "
+                            "GitHub lists for it. ProsperoStore closes when it is installed.",
+                            {self_version_})
+                      : trf("You have {0}. The update is checked against the signed catalog, and "
+                            "ProsperoStore closes when it is installed.",
+                            {self_version_}),
+         std::move(buttons), update_now},
+        feedback);
     store_offer_ = StoreOffer::asked;
 }
 
@@ -480,16 +569,52 @@ void Screen::rebuild()
     visible_.clear();
     for (int &count : counts_)
         count = 0;
-    const auto query = folded(query_);
+    // The search is the words typed, in any order: each one must be in the name, the author, the
+    // title ID, the description, the kind, or the category (its key, its English name or its name
+    // in the current language).
+    std::vector<std::string> terms;
+    {
+        const auto query = search_fold(query_);
+        std::size_t at = 0;
+        while (at < query.size())
+        {
+            const auto start = query.find_first_not_of(' ', at);
+            if (start == std::string::npos)
+                break;
+            const auto end = std::min(query.find(' ', start), query.size());
+            terms.push_back(query.substr(start, end - start));
+            at = end;
+        }
+    }
+    // The English name always (the catalog's page searches it in every language), and the name in
+    // the current language besides.
+    std::vector<std::string> category_names;
+    if (!terms.empty())
+        for (const auto &known : kCategories)
+            category_names.push_back(search_fold(known.second) + ' ' +
+                                     search_fold(tr(known.second)));
+    const auto matches = [&](const App &app)
+    {
+        const std::string *label = nullptr;
+        for (std::size_t k = 0; k < category_names.size(); ++k)
+            if (kCategories[k].first == app.category)
+                label = &category_names[k];
+        return std::all_of(terms.begin(), terms.end(),
+                           [&](const std::string &term)
+                           {
+                               const auto in = [&](const std::string &text)
+                               { return text.find(term) != std::string::npos; };
+                               return in(app.folded_search) || (label && in(*label));
+                           });
+    };
     // A grid section narrowed to one category (L2 / R2); its counts still hold the whole section.
     const bool narrowed = !category_.empty() && !categories_here().empty();
     for (std::size_t i = 0; i < apps_.size(); ++i)
     {
         const App &app = apps_[i];
-        if (!query.empty() && app.folded_name.find(query) == std::string::npos &&
-            app.folded_author.find(query) == std::string::npos)
+        if (!matches(app))
             continue;
-        if (!developer_.empty() && (app.local_only || app.author != developer_))
+        if (!developer_.empty() && (app.local_only || developer_key(app) != developer_))
             continue;
         for (int section = 0; section < kSections; ++section)
             counts_[section] += in_section(app, section) ? 1 : 0;
@@ -503,13 +628,26 @@ void Screen::rebuild()
     };
     if (sort_ == Sort::liked && !social_shown())
         sort_ = Sort::name;
+    if (sort_ == Sort::downloaded && !downloads_known())
+        sort_ = Sort::name;
+    // Discover has no sorting of its own: its shelves list the apps by when the catalog added
+    // them, the newest first.
+    const bool news = discover();
     std::stable_sort(visible_.begin(), visible_.end(),
                      [&](auto first, auto second)
                      {
                          const auto &a = apps_[first];
                          const auto &b = apps_[second];
+                         if (news && a.added != b.added)
+                             return a.added > b.added;
+                         if (news)
+                             return a.folded_name == b.folded_name ? a.title_id < b.title_id
+                                                                   : a.folded_name < b.folded_name;
                          if (sort_ == Sort::liked && likes(a) != likes(b))
                              return likes(a) > likes(b);
+                         if (sort_ == Sort::downloaded &&
+                             a.downloads.value_or(0) != b.downloads.value_or(0))
+                             return a.downloads.value_or(0) > b.downloads.value_or(0);
                          if (sort_ == Sort::released && a.released != b.released)
                              return a.released > b.released;
                          if (sort_ == Sort::updated && a.updated != b.updated)
@@ -526,7 +664,7 @@ void Screen::rebuild()
         const auto all = visible_;
         visible_.clear();
         // order: 0 as listed, 1 the twelve with the newest releases, 2 the twelve listed last, 3
-        // the ten with the most likes (ties by name).
+        // the ten with the most likes, 4 the ten with the most downloads (ties by name).
         const auto shelf = [&](std::string title, auto keep, int order)
         {
             std::vector<std::size_t> members;
@@ -541,6 +679,20 @@ void Screen::rebuild()
                                      return social::more_liked(
                                          likes(apps_[a]), apps_[a].folded_name, likes(apps_[b]),
                                          apps_[b].folded_name);
+                                 });
+                if (members.size() > social::kMostLiked)
+                    members.resize(social::kMostLiked);
+            }
+            else if (order == 4)
+            {
+                std::stable_sort(members.begin(), members.end(),
+                                 [&](auto a, auto b)
+                                 {
+                                     const auto first = apps_[a].downloads.value_or(0);
+                                     const auto second = apps_[b].downloads.value_or(0);
+                                     return first != second
+                                                ? first > second
+                                                : apps_[a].folded_name < apps_[b].folded_name;
                                  });
                 if (members.size() > social::kMostLiked)
                     members.resize(social::kMostLiked);
@@ -564,6 +716,7 @@ void Screen::rebuild()
             next.start = static_cast<int>(visible_.size());
             next.count = static_cast<int>(members.size());
             next.ranked = order == 3;
+            next.downloaded = order == 4;
             for (const auto &old : previous)
                 if (old.title == next.title)
                 {
@@ -596,25 +749,26 @@ void Screen::rebuild()
         if (std::any_of(all.begin(), all.end(), [&](auto index) { return fresh(apps_[index]); }))
         {
             shelf("New in the catalog", fresh, 2);
-            // The other shelf leaves out the apps that one shows.
-            std::vector<std::string> shown_new;
-            for (int k = 0; k < shelves_.back().count; ++k)
-                shown_new.push_back(
-                    apps_[visible_[static_cast<std::size_t>(shelves_.back().start + k)]].title_id);
+            // An app can sit on both shelves: a new app that already has a newer release is
+            // also an update.
             shelf(
                 "Recently updated",
                 [&](const App &a)
                 {
                     // An update is a release published after the catalog listed the app; an edit to
                     // the listing (a new category, a corrected description) is not.
-                    return current(a) && renewed(a) &&
-                           std::find(shown_new.begin(), shown_new.end(), a.title_id) ==
-                               shown_new.end();
+                    return current(a) && renewed(a);
                 },
                 1);
         }
         else
             shelf("New and updated", current, 1);
+        // The apps downloaded most, once the catalog counts them (what GitHub has served, so it
+        // is a rough sign of popularity and not of how many consoles have the app).
+        if (downloads_known())
+            shelf(
+                "Most downloaded",
+                [&](const App &a) { return current(a) && a.downloads.value_or(0) > 0; }, 4);
         // The apps people upvoted, in order: there once the likes are known and some app has one.
         if (social_shown())
             shelf("Most liked", [&](const App &a) { return current(a) && likes(a) > 0; }, 3);
@@ -648,6 +802,7 @@ void Screen::rebuild()
         featured_.resize(kFeatured);
     banner_ = std::min(banner_, std::max(0, static_cast<int>(featured_.size()) - 1));
     banner_previous_ = banner_;
+    stage_pin_ = -1;
     const int count = static_cast<int>(visible_.size());
     focus_ = std::clamp(focus_, 0, std::max(0, count - 1));
     if (count == 0 && zone_ == Zone::grid)
@@ -827,6 +982,8 @@ void Screen::set_catalog(std::vector<App> apps, std::string status, bool current
         app.installed.clear();
         app.folded_name = folded(app.name);
         app.folded_author = folded(app.author);
+        app.folded_search = search_fold(app.name + ' ' + app.author + ' ' + app.title_id + ' ' +
+                                        app.description + ' ' + app.kind + ' ' + app.category);
     }
     fresh_catalog_ = true;
     // With a thousand apps and a hundred installed, a search per installed
@@ -859,6 +1016,8 @@ void Screen::set_catalog(std::vector<App> apps, std::string status, bool current
             local.local_only = true;
             local.folded_name = folded(local.name);
             local.folded_author = folded(local.author);
+            local.folded_search =
+                search_fold(local.name + ' ' + local.author + ' ' + local.title_id);
             apps_.push_back(std::move(local));
             found = apps_.end() - 1;
             listed.emplace(found->title_id, apps_.size() - 1);
@@ -883,6 +1042,10 @@ void Screen::set_catalog(std::vector<App> apps, std::string status, bool current
     if (found != visible_.end())
         focus_ = static_cast<int>(found - visible_.begin());
     details_ = details_ && found != visible_.end() && shown == previous;
+    // Until the player moves, Discover keeps its focus on the first shelf: the updates for them,
+    // which only appear once the installed apps are known, come first when there are any.
+    if (!focus_moved_ && !details_ && discover() && !shelves_.empty())
+        focus_ = shelves_.front().start + shelves_.front().pos;
     if (details_)
     {
         refresh_detail();
@@ -1185,6 +1348,8 @@ int Screen::stage_index() const
 {
     if (zone_ == Zone::grid && focused())
         return static_cast<int>(visible_[static_cast<std::size_t>(focus_)]);
+    if (zone_ == Zone::banner && stage_pin_ >= 0)
+        return stage_pin_;
     if (banner_shown())
         return static_cast<int>(featured_[static_cast<std::size_t>(banner_)]);
     return focused() ? static_cast<int>(visible_[static_cast<std::size_t>(focus_)]) : -1;
@@ -1264,6 +1429,9 @@ void Screen::refuse(ui::Feedback &feedback, bool repeat, float dx, float dy)
         return;
     feedback.play(audio::Cue::error, 1.0f, 0.0f, 0.6f);
     feedback.rumble(0.25f, 0.05f);
+    // The panel is over the page: the page behind it stays still.
+    if (panel_)
+        return;
     nudge_.trigger();
     nudge_x_ = dx;
     nudge_y_ = dy;
@@ -1336,10 +1504,16 @@ void Screen::update_home(const InputFrame &input, ui::Feedback &feedback)
         feedback.play(audio::Cue::select);
         return;
     }
-    if (input.is_pressed(Action::r3))
+    if (input.is_pressed(Action::r3) && !discover())
     {
-        // "Most liked" joins the orders once the likes are known.
-        sort_ = static_cast<Sort>((static_cast<unsigned>(sort_) + 1) % (social_shown() ? 4 : 3));
+        // "Most liked" and "Most downloaded" join the orders once their numbers are known.
+        std::vector<Sort> orders{Sort::name, Sort::released, Sort::updated};
+        if (social_shown())
+            orders.push_back(Sort::liked);
+        if (downloads_known())
+            orders.push_back(Sort::downloaded);
+        const auto at = std::find(orders.begin(), orders.end(), sort_);
+        sort_ = at == orders.end() || at + 1 == orders.end() ? orders.front() : *(at + 1);
         focus_ = 0;
         rebuild();
         swap_.start(0.3f);
@@ -1394,6 +1568,8 @@ void Screen::update_home(const InputFrame &input, ui::Feedback &feedback)
             case Direction::up:
                 if (s == 0)
                 {
+                    // The stage keeps the app that was in view, so the button is for it.
+                    stage_pin_ = static_cast<int>(visible_[static_cast<std::size_t>(focus_)]);
                     zone_ = Zone::banner;
                     feedback.play(audio::Cue::focus, 1.12f);
                 }
@@ -1415,6 +1591,7 @@ void Screen::update_home(const InputFrame &input, ui::Feedback &feedback)
             case Direction::none:
                 break;
             }
+            focus_moved_ |= focus_ != before;
             if (focus_ != before)
             {
                 auto &now = shelves_[static_cast<std::size_t>(shelf_of(focus_))];
@@ -1462,6 +1639,7 @@ void Screen::update_home(const InputFrame &input, ui::Feedback &feedback)
             case Direction::none:
                 break;
             }
+            focus_moved_ |= focus_ != before;
             if (focus_ != before) // rows further down sound a little lower
                 feedback.play(
                     audio::Cue::focus,
@@ -1475,11 +1653,13 @@ void Screen::update_home(const InputFrame &input, ui::Feedback &feedback)
         {
             // The featured apps are a loop: no ends to refuse at.
             const int step = input.nav == Direction::right ? 1 : -1;
+            stage_pin_ = -1;
             show_banner((banner_ + step + featured) % featured);
             feedback.play(audio::Cue::slider, 1.0f + 0.04f * static_cast<float>(banner_));
         }
         else if (input.nav == Direction::up)
         {
+            stage_pin_ = -1;
             zone_ = Zone::chips;
             feedback.play(audio::Cue::focus, 1.16f);
         }
@@ -1519,7 +1699,9 @@ void Screen::update_home(const InputFrame &input, ui::Feedback &feedback)
         if (zone_ == Zone::banner)
         {
             // The featured app opens where it stands on its shelf.
-            const auto wanted = featured_[static_cast<std::size_t>(banner_)];
+            const auto wanted = stage_pin_ >= 0 ? static_cast<std::size_t>(stage_pin_)
+                                                : featured_[static_cast<std::size_t>(banner_)];
+            stage_pin_ = -1;
             const auto found = std::find(visible_.begin(), visible_.end(), wanted);
             if (found == visible_.end())
                 return refuse(feedback, false, 0.0f, 1.0f);
@@ -1549,8 +1731,11 @@ void Screen::update_home(const InputFrame &input, ui::Feedback &feedback)
     }
     else if (input.is_pressed(Action::back))
     {
-        // Back has one step to take first: from deep in the page to its top.
-        if (zone_ == Zone::grid && discover() && shelf_of(focus_) > 0)
+        // Back has one step to take first: drop the search, as emptying it in the keyboard does,
+        // or go from deep in the page to its top.
+        if (!query_.empty())
+            set_query(std::string());
+        else if (zone_ == Zone::grid && discover() && shelf_of(focus_) > 0)
             focus_ = shelves_.front().start + shelves_.front().pos;
         else if (zone_ == Zone::grid && !discover() && focus_ >= kColumns)
             focus_ %= kColumns;
@@ -1635,6 +1820,23 @@ void Screen::update_page(const InputFrame &input, ui::Feedback &feedback)
                           {{trs("Cancel")}, {trs("Manage"), ui::ButtonKind::primary}}},
                          feedback);
         }
+        else if (state.primary == Order::Kind::install && !shown.installed.empty() &&
+                 shown.title_id != self_id_)
+        {
+            // An update can go over the installed folder or replace it: the player chooses.
+            ask_ = Ask::update_mode;
+            ask_id_ = shown.title_id;
+            // One under the other, so each label can be read whole.
+            dialog_.style.buttons = ui::DialogButtons::stacked;
+            dialog_.open({ui::StatusKind::question,
+                          trf("Update {0}?", {shown.name}),
+                          trs("Quick update keeps your settings and other files. Clean install "
+                              "replaces the whole folder."),
+                          {{trs("Quick update"), ui::ButtonKind::primary},
+                           {trs("Clean install")},
+                           {trs("Cancel")}}},
+                         feedback);
+        }
         else
         {
             press_.trigger();
@@ -1657,8 +1859,7 @@ void Screen::update_page(const InputFrame &input, ui::Feedback &feedback)
     }
     else if (input.is_pressed(Action::r3) && !shown.local_only && !shown.author.empty())
     {
-        const std::string author = shown.author;
-        open_developer(author);
+        open_developer(developer_key(shown), shown.author);
         feedback.play(audio::Cue::select);
     }
     else if (comments_block_ >= 0 &&
@@ -1699,9 +1900,9 @@ void Screen::update_page(const InputFrame &input, ui::Feedback &feedback)
     }
 }
 
-bool Screen::open_developer(const std::string &author)
+bool Screen::open_developer(const std::string &key, const std::string &name)
 {
-    if (author.empty())
+    if (key.empty())
         return false;
     // Their link comes from whichever of their apps has its details here: the page this was
     // opened from, first.
@@ -1710,13 +1911,14 @@ bool Screen::open_developer(const std::string &author)
     developer_support_ = false;
     for (int pass = 0; pass < 2 && developer_link_.empty(); ++pass)
         for (const auto &app : apps_)
-            if (app.author == author && app.detail && (pass == 1 || app.title_id == from))
+            if (developer_key(app) == key && app.detail && (pass == 1 || app.title_id == from))
             {
                 developer_link_ = catalog::developer_link(*app.detail, developer_support_);
                 if (!developer_link_.empty())
                     break;
             }
-    developer_ = author;
+    developer_ = key;
+    developer_name_ = name;
     details_ = false;
     section_ = 0;
     query_.clear();
@@ -1803,8 +2005,8 @@ void Screen::update(const InputFrame &raw, float dt, ui::Feedback &feedback)
         store_offer_wait_ += dt;
         const auto self = std::find_if(apps_.begin(), apps_.end(),
                                        [&](const auto &app) { return app.title_id == self_id_; });
-        const bool wanted = self != apps_.end() && !self->detail && self->detail_error.empty() &&
-                            store_offer_wait_ < 8.0f;
+        const bool wanted = store_offer_release_.artifact.empty() && self != apps_.end() &&
+                            !self->detail && self->detail_error.empty() && store_offer_wait_ < 8.0f;
         if (!wanted)
             open_store_offer(feedback);
         else if (!store_offer_detail_asked_ && pending_detail.empty())
@@ -1815,7 +2017,18 @@ void Screen::update(const InputFrame &raw, float dt, ui::Feedback &feedback)
     }
     // "Update now": what Cross does on the store's own page, once its verified details
     // are here. If that can't be, the page's own words say why.
-    if (store_update_wanted_ && pending_order.kind == Order::Kind::none)
+    if (store_update_wanted_ && pending_order.kind == Order::Kind::none &&
+        !store_offer_release_.artifact.empty())
+    {
+        // The catalog was down: the release GitHub lists is what gets installed.
+        store_update_wanted_ = false;
+        pending_order = {};
+        pending_order.kind = Order::Kind::install;
+        pending_order.id = self_id_;
+        pending_order.location = self_location_;
+        pending_order.entry = store_offer_release_;
+    }
+    else if (store_update_wanted_ && pending_order.kind == Order::Kind::none)
     {
         store_update_wait_ += dt;
         const auto self = std::find_if(apps_.begin(), apps_.end(),
@@ -1872,6 +2085,16 @@ void Screen::update(const InputFrame &raw, float dt, ui::Feedback &feedback)
             else
                 store_offer_ = StoreOffer::done;
         }
+    }
+    else if (dialog_.is_open() && ask_ == Ask::update_mode)
+    {
+        if (dialog_.handle(input, feedback) == ui::Event::activated && dialog_.choice() != 2)
+            for (const auto &app : apps_)
+                if (app.title_id == ask_id_)
+                {
+                    order(app, Order::Kind::install);
+                    pending_order.overwrite = dialog_.choice() == 0;
+                }
     }
     else if (dialog_.is_open())
     {
@@ -1967,7 +2190,7 @@ void Screen::update(const InputFrame &raw, float dt, ui::Feedback &feedback)
 
     // The featured app moves on by itself while the stage shows it.
     const bool home = !details_ && banner_shown();
-    if (home && zone_ != Zone::grid && featured_.size() > 1)
+    if (home && zone_ != Zone::grid && stage_pin_ < 0 && featured_.size() > 1)
     {
         banner_clock_ += dt;
         if (banner_clock_ >= kBannerSeconds)
@@ -2011,6 +2234,8 @@ void Screen::update(const InputFrame &raw, float dt, ui::Feedback &feedback)
     ring_radius_.update(dt, 20.0f);
     chip_pill_.target(chips_[section_]);
     chip_pill_.update(dt, 18.0f);
+    room_pill_.target(rooms_[panel_tab_]);
+    room_pill_.update(dt, 18.0f);
     nudge_.update(dt, 9.0f);
     press_.update(dt, 7.0f);
     for (std::size_t k = 0; k < lift_.size(); ++k)
@@ -2029,6 +2254,8 @@ void Screen::update(const InputFrame &raw, float dt, ui::Feedback &feedback)
     article_.set_active(details_);
     article_.update(dt);
     dialog_.update(dt);
+    if (!dialog_.visible())
+        dialog_.style.buttons = ui::DialogButtons::row; // only the update question stacks them
     hold_.update(dt);
     if (chime_)
     {
@@ -2069,9 +2296,25 @@ void Screen::layout(const ui::Fonts &fonts)
         chips_[i] = {x, kTopY - kTabH * 0.5f, w, kTabH};
         x += w + kTabGap;
     }
+    // The panel's rooms are laid out the same way, on their own line.
+    float room_words = 0.0f;
+    for (const char *name : kRoomNames)
+        room_words += fonts.semibold.measure(tr(name), 22);
+    const float room_scale =
+        std::clamp((kTabsRoom - kTabGap * 5) / (room_words + kTabPad * 5), 0.72f, 1.0f);
+    room_size_ = 22.0f * room_scale;
+    x = kTabsStart;
+    for (int i = 0; i < 5; ++i)
+    {
+        const float w =
+            fonts.semibold.measure(tr(kRoomNames[i]), room_size_) + kTabPad * room_scale;
+        rooms_[i] = {x, kRoomsY - kTabH * 0.5f, w, kTabH};
+        x += w + kTabGap;
+    }
     if (!placed_)
     {
         // The first frame: the highlights start where they belong, not at the origin.
+        room_pill_.snap(rooms_[panel_tab_]);
         chip_pill_.snap(chips_[section_]);
         ring_.snap(focus_target());
         ring_radius_.snap(focus_radius());
@@ -2128,6 +2371,9 @@ void Screen::draw_top_bar(const ui::Fonts &fonts)
     list.rotated_rect({kMargin + 8.0f, kTopY - 5.0f, 10.0f, 10.0f}, 2.0f, 0.7854f, kDeep);
     const float brand = ui::text(list, fonts.semibold, "PROSPEROSTORE", kMargin + 42.0f,
                                  centred(kTopY, 22), 22, kInk, gfx::Align::left, 5.0f);
+    if (!self_version_.empty())
+        ui::text(list, fonts.semibold, short_version(self_version_), kMargin + 42.0f + brand,
+                 centred(kTopY + 22.0f, 11), 11, kInk.with_alpha(0.5f), gfx::Align::right, 2.5f);
     // Where the apps come from, said once and quietly beside the name.
     const float x = kMargin + 42.0f + brand + 20.0f;
     list.rounded_rect({x, kTopY - 11.0f, 1.5f, 22.0f}, 0, kInk.with_alpha(0.25f));
@@ -2302,7 +2548,8 @@ void Screen::draw_stage(const ui::Fonts &fonts)
                  kAllLayers);
     }
     // The featured apps: dots, the current one a bar that fills as its seconds pass.
-    const float dots = 1.0f - plate_.value;
+    // Pinned on an app of the shelves, the featured ones do not move: no dots.
+    const float dots = stage_pin_ >= 0 && zone_ == Zone::banner ? 0.0f : 1.0f - plate_.value;
     const int count = static_cast<int>(featured_.size());
     if (dots > 0.01f && count > 1)
     {
@@ -2330,37 +2577,73 @@ void Screen::draw_stage(const ui::Fonts &fonts)
     }
 }
 
+// "Sorted by ..." with the stick's glyph, its right edge at `right`.
+void Screen::draw_sort_label(const ui::Fonts &fonts, float right, float y)
+{
+    auto &list = scene_;
+    const std::string_view sort_name = tr(sort_ == Sort::name         ? "Name"
+                                          : sort_ == Sort::released   ? "Newest release"
+                                          : sort_ == Sort::liked      ? "Most liked"
+                                          : sort_ == Sort::downloaded ? "Most downloaded"
+                                                                      : "Recently updated");
+    const float tw = ui::text(list, fonts.regular, trf("Sorted by {0}", {sort_name}), right, y, 22,
+                              kInk.with_alpha(0.6f), gfx::Align::right);
+    ui::draw_button(list, fonts, ui::GlyphStyle::dark(), ui::Button::right_stick,
+                    right - tw - 46.0f, y - 8.0f, 30);
+}
+
 // The other sections: a big title, its count and the order, over the
 // focused app's key art far back.
 void Screen::draw_section_header(const ui::Fonts &fonts)
 {
     auto &list = scene_;
-    std::string title = !developer_.empty() ? trf("By {0}", {developer_})
+    std::string title = !developer_.empty() ? trf("By {0}", {developer_name_})
                         : query_.empty()    ? std::string(tr(kSectionNames[section_]))
                                             : trf("Results for \"{0}\"", {query_});
     if (!category_.empty() && !categories_here().empty())
         title += " \xC2\xB7 " + category_label(category_);
     const float w = ui::text(list, fonts.display, fonts.display.font->fit(title, 60, 1100.0f),
                              kMargin - 3.0f, kHeaderY, 60, kInk);
-    ui::text(list, fonts.mono, std::to_string(visible_.size()), kMargin + w + 18.0f, kHeaderY, 26,
-             kInk.with_alpha(0.5f));
+    const float count_w = ui::text(list, fonts.mono, std::to_string(visible_.size()),
+                                   kMargin + w + 18.0f, kHeaderY, 26, kInk.with_alpha(0.5f));
+    if (!developer_.empty())
+    {
+        // What the developer's apps have been downloaded, when the catalog counts them.
+        std::uint64_t downloads = 0;
+        bool counted = false;
+        for (const auto index : visible_)
+            if (apps_[index].downloads)
+            {
+                downloads += *apps_[index].downloads;
+                counted = true;
+            }
+        if (counted)
+            ui::text(list, fonts.regular, "\xC2\xB7  " + downloads_text(downloads),
+                     kMargin + w + 18.0f + count_w + 22.0f, kHeaderY + 2.0f, 22,
+                     kInk.with_alpha(0.5f));
+    }
     const bool all = section_ == 6 && !visible_.empty() && installer_ && guard_;
     if (!developer_.empty())
     {
-        // The developer's code, where the sorting is said on other pages.
+        // The developer's code sits at the right; the sorting is said to its left.
+        float sort_right = kRight, sort_y = kHeaderY - 8.0f;
         if (developer_qr_ != 0 && !developer_link_.empty() && developer_qr_link_ == developer_link_)
         {
-            const Rect code{kRight - 84.0f, kHeaderY - 62.0f, 84.0f, 84.0f};
+            const Rect code{kRight - 84.0f, kHeaderY - 74.0f, 84.0f, 84.0f};
             list.rounded_rect(code.inset(-6.0f), 12, kWhite);
             list.image(developer_qr_, code, gfx::kFullUv, kWhite);
             const std::string line = trs(developer_support_ ? "Scan to support this developer"
                                                             : "Scan for this developer's page");
             ui::text(list, fonts.semibold, line, code.x - 24.0f, kHeaderY - 26.0f, 20,
                      kInk.with_alpha(0.86f), gfx::Align::right);
-            ui::text(list, fonts.mono, fonts.mono.font->fit(developer_link_, 17, 520.0f),
-                     code.x - 24.0f, kHeaderY + 4.0f, 17, kInk.with_alpha(0.55f),
-                     gfx::Align::right);
+            const std::string link = fonts.mono.font->fit(developer_link_, 17, 520.0f);
+            ui::text(list, fonts.mono, link, code.x - 24.0f, kHeaderY + 4.0f, 17,
+                     kInk.with_alpha(0.55f), gfx::Align::right);
+            // Above the QR's caption.
+            sort_right = code.x - 24.0f;
+            sort_y = kHeaderY - 54.0f;
         }
+        draw_sort_label(fonts, sort_right, sort_y);
     }
     else if (all)
     {
@@ -2376,14 +2659,7 @@ void Screen::draw_section_header(const ui::Fonts &fonts)
     }
     else
     {
-        const std::string_view sort_name = tr(sort_ == Sort::name       ? "Name"
-                                              : sort_ == Sort::released ? "Newest release"
-                                              : sort_ == Sort::liked    ? "Most liked"
-                                                                        : "Recently updated");
-        const float tw = ui::text(list, fonts.regular, trf("Sorted by {0}", {sort_name}), kRight,
-                                  kHeaderY - 8.0f, 22, kInk.with_alpha(0.6f), gfx::Align::right);
-        ui::draw_button(list, fonts, ui::GlyphStyle::dark(), ui::Button::right_stick,
-                        kRight - tw - 46.0f, kHeaderY - 16.0f, 30);
+        draw_sort_label(fonts, kRight, kHeaderY - 8.0f);
     }
 }
 
@@ -2476,7 +2752,14 @@ void Screen::draw_tile(const ui::Fonts &fonts, int k, unsigned layers)
     const auto *counts = social_shown() ? counts_of(app) : nullptr;
     const bool ranked = counts && discover() && !shelves_.empty() &&
                         shelves_[static_cast<std::size_t>(shelf_of(k))].ranked;
-    if (ranked && marks > 0.01f)
+    // "Most downloaded": the tile says its place and, in words, how many times it was downloaded;
+    // its likes and comments stay where every tile has them.
+    const bool by_downloads = app.downloads && discover() && !shelves_.empty() &&
+                              shelves_[static_cast<std::size_t>(shelf_of(k))].downloaded;
+    const bool placed = ranked || by_downloads;
+    // On a developer's page every tile has the same author: it says its downloads instead.
+    const bool dev_downloads = !by_downloads && !ranked && app.downloads && !developer_.empty();
+    if (placed && marks > 0.01f)
     {
         if (layers & kShapes)
             list.circle(r.x + 30.0f, r.y + 28.0f, 17.0f, kAccent.with_alpha(marks));
@@ -2486,7 +2769,7 @@ void Screen::draw_tile(const ui::Fonts &fonts, int k, unsigned layers)
                      r.x + 30.0f, centred(r.y + 28.0f, 19), 19, kOnAccent.with_alpha(marks),
                      gfx::Align::center);
     }
-    else if (counts && marks > 0.01f && (layers & (kShapes | kSemibold)))
+    if (!ranked && counts && marks > 0.01f && (layers & (kShapes | kSemibold)))
     {
         const std::string likes = std::to_string(counts->likes),
                           comments = std::to_string(counts->comments);
@@ -2510,7 +2793,7 @@ void Screen::draw_tile(const ui::Fonts &fonts, int k, unsigned layers)
                      kInk.with_alpha(marks));
         }
     }
-    const float mark_x = r.x + 12.0f + (ranked ? 42.0f : 0.0f);
+    const float mark_x = r.x + 12.0f + (placed ? 42.0f : 0.0f);
     if ((working || queued) && marks > 0.01f)
         pill(list, fonts, offer(app).headline, mark_x, r.y + 28.0f, 32.0f, kAccent, kOnAccent,
              marks, layers & (kShapes | kSemibold));
@@ -2530,6 +2813,14 @@ void Screen::draw_tile(const ui::Fonts &fonts, int k, unsigned layers)
             ui::text(list, fonts.regular,
                      likes_text(counts->likes) + "  \xC2\xB7  " + comments_text(counts->comments),
                      x + 20.0f, r.y + r.h - 16.0f, 18, kInk.with_alpha(0.8f * foot));
+    }
+    else if (by_downloads || dev_downloads)
+    {
+        if (layers & kShapes)
+            download_sign(list, x, r.y + r.h - 22.0f, 12.0f, kAccent.with_alpha(foot));
+        if (layers & kRegular)
+            ui::text(list, fonts.regular, downloads_text(*app.downloads), x + 20.0f,
+                     r.y + r.h - 16.0f, 18, kInk.with_alpha(0.8f * foot));
     }
     else if (app.badge == "Installed")
     {
@@ -2670,6 +2961,11 @@ void Screen::order(const App &app, Order::Kind kind)
     }
     else
         pending_order.location = settings_.location;
+    // The developer's request beats the setting for a new install; an update, or an app that
+    // takes the place of another, stays where the app already is.
+    if (kind == Order::Kind::install && app.detail && app.detail->internal_only &&
+        app.installed.empty() && !other)
+        pending_order.location = kInternalLocation;
     if (app.title_id == self_id_)
         pending_order.location = self_location_;
     if (kind == Order::Kind::install && app.detail)
@@ -2807,12 +3103,13 @@ void Screen::set_installer(bool available, bool guard, std::string reason, std::
     install_location_ = std::move(location);
 }
 
-void Screen::finish_job(bool ok, bool restart, std::string title, std::string body)
+void Screen::finish_job(bool ok, bool restart, std::string title, std::string body,
+                        std::function<std::pair<std::string, std::string>()> describe)
 {
     const bool cancelled = title.ends_with(tr(": cancelled"));
     chime_ = ok && !cancelled;
     restart_needed_ = restart_needed_ || restart;
-    history_.push_back({ok, title, body});
+    history_.push_back({ok, title, body, std::move(describe)});
     if (history_.size() > 12)
         history_.erase(history_.begin());
     toasts_.push(ok          ? ui::StatusKind::success
@@ -3156,9 +3453,11 @@ void Screen::draw_action_box(const ui::Fonts &fonts, std::uint32_t glass, const 
         ui::text(list, fonts.regular, fonts.regular.font->fit(state.note, 21, w), cx,
                  box.y + 362.0f, 21, kInk.with_alpha(0.66f), gfx::Align::center);
         // Where it goes, and the room there; or where it is.
-        std::string where = trf("Installs to {0}", {settings_.location});
+        const std::string &target =
+            app.detail && app.detail->internal_only ? kInternalLocation : settings_.location;
+        std::string where = trf("Installs to {0}", {target});
         for (const auto &[path, free] : locations_)
-            if (path == settings_.location)
+            if (path == target)
                 where += "  \xC2\xB7  " + trf("{0} free", {size_text(free)});
         if (!app.installed.empty())
             where = app.installed.front().path;
@@ -3320,6 +3619,7 @@ void Screen::draw_page(const ui::Fonts &fonts, std::uint32_t glass)
         chip(app.detail->size ? size_text(app.detail->size) : std::string());
         chip(app.detail->license);
         chip(app.detail->format.empty() ? std::string() : ui::upper(app.detail->format));
+        chip(app.downloads ? downloads_text(*app.downloads) : std::string());
         // From a custom catalog shown beside the official one: named on its page.
         chip(!app.detail->extra                  ? std::string()
              : app.detail->catalog_label.empty() ? trs("Custom catalog")
@@ -3948,6 +4248,10 @@ void Screen::apply_language()
     }
     write_about();
     write_news();
+    // What finished is said again too.
+    for (auto &done : history_)
+        if (done.describe)
+            std::tie(done.title, done.body) = done.describe();
 }
 
 std::string Screen::language_value() const
@@ -4007,6 +4311,8 @@ int setting_at(bool catalogs_room, int focus, int catalogs)
 
 void Screen::open_panel(int tab)
 {
+    if (!panel_)
+        tabs_focus_ = false;
     panel_ = true;
     setting_focus_ = 0;
     panel_tab_ = std::clamp(tab, 0, 4);
@@ -4142,6 +4448,33 @@ void Screen::update_panel(const InputFrame &input, ui::Feedback &feedback)
         return;
     }
     const int step = input.nav == Direction::down ? 1 : input.nav == Direction::up ? -1 : 0;
+    if (tabs_focus_)
+    {
+        // The focus is on the rooms at the top: left and right go from one to the next, down
+        // goes back into the room.
+        const int turn = input.nav == Direction::right ? 1 : input.nav == Direction::left ? -1 : 0;
+        if (turn)
+        {
+            const int room = panel_tab_ + turn;
+            if (room < 0 || room > 4)
+            {
+                // A press goes round to the other end; a held button stops at the edge.
+                if (input.nav_repeat)
+                    return refuse(feedback, true, static_cast<float>(turn), 0.0f);
+            }
+            const int next = (room + 5) % 5;
+            open_panel(next);
+            feedback.play(audio::Cue::tab, 0.96f + 0.04f * static_cast<float>(next));
+        }
+        else if (step > 0 || input.is_pressed(Action::confirm))
+        {
+            tabs_focus_ = false;
+            feedback.play(audio::Cue::focus);
+        }
+        else if (step < 0)
+            refuse(feedback, input.nav_repeat, 0.0f, -1.0f);
+        return;
+    }
     if (panel_tab_ == 0)
     {
         // What is running first, then what waits, in order.
@@ -4152,11 +4485,22 @@ void Screen::update_panel(const InputFrame &input, ui::Feedback &feedback)
         const int count = static_cast<int>(ids.size());
         queue_focus_ = std::clamp(queue_focus_, 0, std::max(0, count - 1));
         queue_first_ = std::clamp(queue_first_, 0, std::max(0, count - kQueueRows));
-        if (step && count)
+        if (step)
         {
             const int next = queue_focus_ + step;
-            if (next < 0 || next >= count)
-                return refuse(feedback, input.nav_repeat, 0.0f, static_cast<float>(step));
+            if (next < 0)
+            {
+                tabs_focus_ = true;
+                feedback.play(audio::Cue::focus, 1.16f);
+                return;
+            }
+            if (next >= count)
+            {
+                // Nothing queued: nothing to refuse.
+                if (count)
+                    refuse(feedback, input.nav_repeat, 0.0f, static_cast<float>(step));
+                return;
+            }
             queue_focus_ = next;
             // The window moves only when the focus leaves it, at either end.
             queue_first_ = std::clamp(queue_first_, next - (kQueueRows - 1), next);
@@ -4169,6 +4513,14 @@ void Screen::update_panel(const InputFrame &input, ui::Feedback &feedback)
             pending_order.id = ids[static_cast<std::size_t>(queue_focus_)];
             feedback.play(audio::Cue::select);
         }
+        return;
+    }
+    if ((panel_tab_ == 3 || panel_tab_ == 4) && step < 0 &&
+        (panel_tab_ == 3 ? about_ : news_view_).scroll() <= 0.5f)
+    {
+        // At the top of the text, up goes on to the rooms.
+        tabs_focus_ = true;
+        feedback.play(audio::Cue::focus, 1.16f);
         return;
     }
     if (panel_tab_ == 3)
@@ -4187,7 +4539,13 @@ void Screen::update_panel(const InputFrame &input, ui::Feedback &feedback)
     if (step)
     {
         const int next = setting_focus_ + step;
-        if (next < 0 || next >= kRows)
+        if (next < 0)
+        {
+            tabs_focus_ = true;
+            feedback.play(audio::Cue::focus, 1.16f);
+            return;
+        }
+        if (next >= kRows)
             return refuse(feedback, input.nav_repeat, 0.0f, static_cast<float>(step));
         setting_focus_ = next;
         feedback.play(audio::Cue::focus);
@@ -4461,44 +4819,44 @@ void Screen::draw_panel(const ui::Fonts &fonts, std::uint32_t glass)
     list.push_opacity(tween::smoothstep(t));
     list.push_transform(1.0f, 0, 0, 0, 24.0f * motion() * (1.0f - tween::cubic_out(t)));
 
-    // The left: whose room this is, the room's name, and the five rooms.
-    constexpr const char *kTabs[] = {"Downloads", "Settings", "Catalogs", "About", "News"};
-    constexpr int kTabSigns[] = {0, 1, 11, 2, 30};
-    ui::text(list, fonts.semibold, "PROSPEROSTORE", kMargin, 170.0f, 18, kAccent, gfx::Align::left,
-             4.0f);
-    ui::text(list, fonts.display, tr(kTabs[panel_tab_]), kMargin - 3.0f, 248.0f, 64, kInk);
+    // The top: the five rooms as words, like the home page's sections, the active one lit and a
+    // gold line gliding under it; L1 / R1 at the ends.
+    list.rotated_rect({kMargin + 2.0f, kRoomsY - 11.0f, 22.0f, 22.0f}, 5.0f, 0.7854f, kAccent);
+    list.rotated_rect({kMargin + 8.0f, kRoomsY - 5.0f, 10.0f, 10.0f}, 2.0f, 0.7854f, kDeep);
+    const float brand = ui::text(list, fonts.semibold, "PROSPEROSTORE", kMargin + 42.0f,
+                                 centred(kRoomsY, 22), 22, kInk, gfx::Align::left, 5.0f);
+    if (!self_version_.empty())
+        ui::text(list, fonts.semibold, short_version(self_version_), kMargin + 42.0f + brand,
+                 centred(kRoomsY + 22.0f, 11), 11, kInk.with_alpha(0.5f), gfx::Align::right, 2.5f);
+    const auto glyphs = ui::GlyphStyle::dark();
+    ui::draw_button(list, fonts, glyphs, ui::Button::l1,
+                    rooms_[0].x - ui::button_width(ui::Button::l1, 26) - 8.0f, kRoomsY, 26);
+    const Rect under = room_pill_.value();
     for (int i = 0; i < 5; ++i)
     {
-        const Rect entry{kMargin, 300.0f + 66.0f * static_cast<float>(i), 400.0f, 60.0f};
-        const bool on = i == panel_tab_;
-        if (on)
-        {
-            list.rounded_rect(entry, 16, kInk.with_alpha(0.1f));
-            list.rounded_rect({entry.x + 10.0f, entry.y + 16.0f, 4.0f, 28.0f}, 2, kAccent);
-        }
-        sign(list, kTabSigns[i], entry.x + 50.0f, entry.cy(), kInk.with_alpha(on ? 1.0f : 0.55f));
-        ui::text(list, fonts.semibold, tr(kTabs[i]), entry.x + 86.0f, centred(entry.cy(), 24), 24,
-                 kInk.with_alpha(on ? 1.0f : 0.6f));
+        const Rect &room = rooms_[i];
+        const float overlap =
+            std::min(under.x + under.w, room.x + room.w) - std::max(under.x, room.x);
+        const float on = tween::clamp01(overlap / room.w);
+        ui::text(list, fonts.semibold, tr(kRoomNames[i]), room.cx(), centred(kRoomsY, room_size_),
+                 room_size_, kInk.with_alpha(0.52f + 0.48f * on), gfx::Align::center);
         if (i == 4 && !news_.empty() && settings_.news_seen != news_.front().id)
-            pill(list, fonts, tr("New"), entry.x + entry.w - 76.0f, entry.cy(), 30.0f, kAccent,
-                 kOnAccent, 1.0f, kAllLayers);
+            list.circle(room.x + room.w - 12.0f, kRoomsY - 14.0f, 6.0f, kAccent);
         if (i == 0 && (!activity_.id.empty() || !activity_.waiting.empty()))
         {
             const int jobs =
                 (activity_.id.empty() ? 0 : 1) + static_cast<int>(activity_.waiting.size());
-            pill(list, fonts, std::to_string(jobs), entry.x + entry.w - 52.0f, entry.cy(), 30.0f,
-                 kAccent, kOnAccent, 1.0f, kAllLayers);
+            list.circle(room.x + room.w - 10.0f, kRoomsY - 14.0f, 11.0f, kAccent);
+            ui::text(list, fonts.semibold, std::to_string(jobs), room.x + room.w - 10.0f,
+                     centred(kRoomsY - 14.0f, 15), 15, kOnAccent, gfx::Align::center);
         }
     }
-    ui::draw_button(list, fonts, ui::GlyphStyle::dark(), ui::Button::l1, kMargin, 664.0f, 26);
-    ui::draw_button(list, fonts, ui::GlyphStyle::dark(), ui::Button::r1,
-                    kMargin + ui::button_width(ui::Button::l1, 26) + 8.0f, 664.0f, 26);
-    ui::text(list, fonts.regular, tr("Switch rooms"),
-             kMargin + 2.0f * ui::button_width(ui::Button::l1, 26) + 24.0f, centred(664.0f, 20), 20,
-             kInk.with_alpha(0.5f));
+    list.rounded_rect({under.x + 18.0f, kRoomsY + 21.0f, under.w - 36.0f, 3.0f}, 1.5f, kAccent);
+    ui::draw_button(list, fonts, glyphs, ui::Button::r1, rooms_[4].x + rooms_[4].w + 8.0f, kRoomsY,
+                    26);
 
     // The right: one glass panel with the room's content.
-    const Rect panel{600.0f, 144.0f, kRight - 600.0f, 800.0f};
+    const Rect panel{kMargin, 208.0f, kRight - kMargin, 736.0f};
     list.shadow({panel.x, panel.y + 24.0f, panel.w, panel.h}, 32, 60, kBlack.with_alpha(0.45f));
     list.glass(glass, panel, 32, kWhite);
     list.rounded_rect(panel, 32, gfx::mix(kDeep, kMid, 0.14f).with_alpha(0.6f));
@@ -4516,6 +4874,8 @@ void Screen::draw_panel(const ui::Fonts &fonts, std::uint32_t glass)
     };
     const auto row_focus = [&](const Rect &row)
     {
+        if (tabs_focus_)
+            return;
         list.rounded_rect(row, 20, kInk.with_alpha(0.08f));
         list.bordered_rect(row.inset(-4.0f), 24, kClear, 3.0f, kInk.with_alpha(0.94f));
     };
@@ -4606,8 +4966,8 @@ void Screen::draw_panel(const ui::Fonts &fonts, std::uint32_t glass)
         if (!history_.empty())
         {
             list.rounded_rect({px, y + 8.0f, pw, 1.0f}, 0, kInk.with_alpha(0.12f));
-            ui::text(list, fonts.semibold, upper(tr("Finished")), px, y + 52.0f, 16,
-                     kInk.with_alpha(0.55f), gfx::Align::left, 3.5f);
+            ui::text(list, fonts.semibold, upper(tr("Finished")), panel.cx(), y + 52.0f, 16,
+                     kInk.with_alpha(0.55f), gfx::Align::center, 3.5f);
             y += 88.0f;
             const float line_x = px + 14.0f;
             int n = 0;
@@ -4764,17 +5124,15 @@ void Screen::draw_panel(const ui::Fonts &fonts, std::uint32_t glass)
                      1.0f, kAllLayers);
             y += 106.0f;
         }
-        // The notes under the rooms, below "Switch rooms" and inside the left column: some
-        // languages need two lines for each.
-        float note_y = 752.0f;
-        for (const char *note :
-             {"Changes are saved as you make them.", "Catalog changes apply next launch."})
-            note_y = ui::paragraph(list, fonts.regular, tr(note), kMargin, note_y, 20, 440.0f,
-                                   26.0f, kInk.with_alpha(0.5f), 3) +
-                     10.0f;
+        // The notes under the rows, on one line with where the focus is.
+        std::string notes(tr("Changes are saved as you make them."));
+        notes += "  ";
+        notes += tr("Catalog changes apply next launch.");
+        ui::text(list, fonts.regular, fonts.regular.font->fit(notes, 20, pw - 140.0f), px,
+                 panel.y + panel.h - 30.0f, 20, kInk.with_alpha(0.5f));
         ui::text(list, fonts.regular,
-                 std::to_string(setting_focus_ + 1) + " / " + std::to_string(count), kMargin,
-                 note_y + 6.0f, 20, kInk.with_alpha(0.5f));
+                 std::to_string(setting_focus_ + 1) + " / " + std::to_string(count), px + pw,
+                 panel.y + panel.h - 30.0f, 20, kInk.with_alpha(0.5f), gfx::Align::right);
     }
     else if (panel_tab_ == 4)
     {

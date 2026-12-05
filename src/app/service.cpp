@@ -24,6 +24,7 @@
 #include <algorithm>
 #include <cstdio>
 #include <set>
+#include <tuple>
 #include <cerrno>
 #include <fcntl.h>
 #include <sys/stat.h>
@@ -243,9 +244,9 @@ bool Service::load_policy(system::ScanPolicy &out, std::vector<std::string> *not
 }
 
 bool Service::request_install(const catalog::Entry &entry, const std::string &location,
-                              bool replace)
+                              bool replace, const std::string &remove_after, bool overwrite)
 {
-    return enqueue({Job::Kind::install, entry, location, replace});
+    return enqueue({Job::Kind::install, entry, location, replace, remove_after, overwrite});
 }
 
 bool Service::request_adopt(const catalog::Entry &entry, const std::string &location)
@@ -567,11 +568,24 @@ void Service::run_installer()
         else
             result = install::apply(environment,
                                     {job.entry, job.location, minimum,
-                                     job.entry.console_id() == environment.self, job.replace},
+                                     job.entry.console_id() == environment.self, job.replace,
+                                     job.overwrite},
                                     job_control_, progress_);
         hui::sys::log("[STORE] job id=%s operation=%s ok=%d version=%s error=%s %s",
                       job.entry.id.c_str(), result.operation.c_str(), result.ok,
                       result.version.c_str(), result.error.c_str(), result.note.c_str());
+        // The app asked for internal storage and an older copy was elsewhere: now that the new
+        // one is in place, the old one goes. Not unregistered: the title is still installed.
+        std::string old_removed, old_left;
+        if (result.ok && job.kind == Job::Kind::install && !job.remove_after.empty() &&
+            job.remove_after != job.location)
+        {
+            const auto removed = install::uninstall(environment, job.entry.console_id(),
+                                                    job.remove_after, progress_);
+            hui::sys::log("[STORE] old copy id=%s location=%s ok=%d error=%s", job.entry.id.c_str(),
+                          job.remove_after.c_str(), removed.ok, removed.error.c_str());
+            (removed.ok ? old_removed : old_left) = job.remove_after;
+        }
         // An uninstalled app leaves the home screen too. Its own files under
         // /data are not the console's to remove and stay where they are.
         int unregistered = 1;
@@ -585,45 +599,60 @@ void Service::run_installer()
         done.kind = Update::Kind::job;
         done.entry.id = job.entry.id;
         done.ok = result.ok;
-        const auto &name = job.entry.name.empty() ? job.entry.id : job.entry.name;
-        if (result.ok && result.operation == "self-update")
+        const std::string name = job.entry.name.empty() ? job.entry.id : job.entry.name;
+        done.close = result.ok && result.operation == "self-update";
+        done.restart = result.ok && result.operation != "self-update" && result.restart;
+        // Said in the language in use when it is asked, so the history can say it again.
+        done.describe = [name, result, unregistered, old_removed,
+                         old_left]() -> std::pair<std::string, std::string>
         {
-            done.close = true;
-            done.message = i18n::trs("Updating ProsperoStore");
-            done.detail = i18n::trs("It closes now. A notification says when the new version is "
-                                    "in place; then open it again.");
-        }
-        else if (result.ok)
-        {
-            done.restart = result.restart;
-            done.message = i18n::trf(result.operation == "uninstall" ? "{0} uninstalled"
-                                     : result.operation == "adopt"   ? "{0} is now managed"
-                                     : result.operation == "update"  ? "{0} updated"
-                                                                     : "{0} installed",
-                                     {name});
-            done.detail = i18n::trs(
-                result.restart ? "Close ProsperoStore and open it again to finish. If the "
-                                 "old version opens, restart the console first."
-                : result.operation == "uninstall"
-                    ? (unregistered == 0 ? "It is off the home screen. Its saved data stays."
-                                         : "Its saved data stays. Its home-screen tile goes "
-                                           "after a restart.")
-                : result.operation == "adopt" ? "ProsperoStore will offer its updates from now on."
-                : result.operation == "update"
-                    ? "The new version is in place. Give the console a few minutes "
-                      "before starting it."
-                    : "ShadowMountPlus will add it to your home screen in a moment.");
-            if (result.operation == "update" && !result.kept_at.empty())
-                done.detail = i18n::trf("Previous folder kept in {0}.", {result.kept_at});
-        }
-        else
-        {
-            done.message =
-                name + std::string(
-                           i18n::tr(result.error == "Cancelled" ? ": cancelled" : ": not changed"));
-            done.detail =
-                result.error == "Cancelled" ? i18n::trs("Nothing was installed.") : result.error;
-        }
+            std::string message, detail;
+            if (result.ok && result.operation == "self-update")
+            {
+                message = i18n::trs("Updating ProsperoStore");
+                detail = i18n::trs("It closes now. A notification says when the new version is "
+                                   "in place; then open it again.");
+            }
+            else if (result.ok)
+            {
+                message = i18n::trf(result.operation == "uninstall" ? "{0} uninstalled"
+                                    : result.operation == "adopt"   ? "{0} is now managed"
+                                    : result.operation == "update"  ? "{0} updated"
+                                                                    : "{0} installed",
+                                    {name});
+                detail = i18n::trs(
+                    result.restart ? "Close ProsperoStore and open it again to finish. If the "
+                                     "old version opens, restart the console first."
+                    : result.operation == "uninstall"
+                        ? (unregistered == 0 ? "It is off the home screen. Its saved data stays."
+                                             : "Its saved data stays. Its home-screen tile goes "
+                                               "after a restart.")
+                    : result.operation == "adopt"
+                        ? "ProsperoStore will offer its updates from now on."
+                    : result.operation == "update"
+                        ? "The new version is in place. Give the console a few minutes "
+                          "before starting it."
+                        : "ShadowMountPlus will add it to your home screen in a moment.");
+                if (result.operation == "update" && !result.kept_at.empty())
+                    detail = i18n::trf("Previous folder kept in {0}.", {result.kept_at});
+                if (!old_removed.empty())
+                    detail += " " + i18n::trf("The older copy in {0} was removed.", {old_removed});
+                if (!old_left.empty())
+                    detail += " " + i18n::trf("The older copy in {0} could not be removed: "
+                                              "uninstall it from there.",
+                                              {old_left});
+            }
+            else
+            {
+                message =
+                    name + std::string(i18n::tr(result.error == "Cancelled" ? ": cancelled"
+                                                                            : ": not changed"));
+                detail = result.error == "Cancelled" ? i18n::trs("Nothing was installed.")
+                                                     : result.error;
+            }
+            return {std::move(message), std::move(detail)};
+        };
+        std::tie(done.message, done.detail) = done.describe();
         if (broken.empty())
             rescan();
         {
@@ -847,6 +876,8 @@ void Service::run()
     read_likes();
     if (refreshed && check_updates && !control_.cancelled.load())
         check_store_update();
+    else if (!refreshed && check_updates && !control_.cancelled.load())
+        check_store_release();
     if (refreshed && snapshot.accepted && !control_.cancelled.load())
     {
         // The catalog's news; a catalog without any says nothing.
@@ -1011,6 +1042,29 @@ void Service::check_store_update()
             return;
         notice.message = app->version;
     }
+    publish(std::move(notice));
+}
+
+void Service::check_store_release()
+{
+    std::string body, error;
+    const auto response = net::fetch(std::string(catalog::kSelfReleaseApi), net::Purpose::release,
+                                     256 * 1024, body, control_);
+    catalog::Entry entry;
+    if (!response.ok() || !catalog::parse_self_release(body, entry, error))
+    {
+        hui::sys::log("[STORE] release check: %s",
+                      response.ok() ? error.c_str() : response.error.c_str());
+        return;
+    }
+    hui::sys::log("[STORE] catalog down: GitHub lists %s, running %s",
+                  entry.content_version.c_str(), version_.c_str());
+    if (!catalog::update_available(version_, entry.content_version))
+        return;
+    Update notice;
+    notice.kind = Update::Kind::store_update;
+    notice.message = entry.version;
+    notice.entry = std::move(entry);
     publish(std::move(notice));
 }
 

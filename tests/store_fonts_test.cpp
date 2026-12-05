@@ -87,6 +87,13 @@ int main()
 
     for (const char *name : {"dejavu-sans-mono", "press-start-2p", "patrick-hand"})
         expect(draws(load(name), "R\u00e9gie5"), std::string(name) + " draws an accented name");
+
+    // The Chinese sentences added after the language was first baked use these characters.
+    for (const char *name :
+         {"noto-sans-sc-regular", "noto-sans-sc-semibold", "noto-sans-sc-medium"})
+        expect(draws(load(name), "\u526f\u63a5\u6458\u8fde\u901f"),
+               std::string(name) + " draws the Chinese update glyphs");
+
     std::puts("Font coverage checks passed.");
     return 0;
 }
