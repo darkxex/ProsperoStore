@@ -1947,14 +1947,6 @@ void Screen::update_page(const InputFrame &input, ui::Feedback &feedback)
         details_ = false;
         feedback.play(audio::Cue::back);
     }
-    else if (input.is_pressed(Action::north))
-    {
-        auto &app = apps_[visible_[static_cast<std::size_t>(focus_)]];
-        app.detail_error.clear();
-        pending_detail = app.local_only ? std::string{} : app.title_id;
-        refresh_detail();
-        feedback.play(audio::Cue::select);
-    }
     else if (input.is_pressed(Action::r3) && !shown.local_only && !shown.author.empty())
     {
         open_developer(developer_key(shown), shown.author);
@@ -4228,15 +4220,13 @@ void Screen::draw(gfx::Renderer &renderer, const ui::Fonts &fonts)
                              i18n::trc(detail_tabs_.size() > 1 ? "Scroll and tabs" : "Scroll")};
     if (jump)
         detail[details++] = {ui::Button::r2, i18n::trc(at_comments_ ? "Description" : "Comments")};
-    if (focused() && !focused()->local_only)
-        detail[details++] = {ui::Button::triangle, i18n::trc("Refresh")};
     if (focused() && !focused()->local_only && !focused()->author.empty())
         detail[details++] = {ui::Button::right_stick, i18n::trc("More by this developer")};
     if (focused() && !discussion_of(*focused()).empty())
         detail[details++] = {ui::Button::touchpad, i18n::trc("Like or comment")};
     // The page opens in the browser too (L3). It always has its place: when the row is too
-    // long it is the hints a player finds by themselves that go (Refresh, then the developer's
-    // other apps, then the comments' jump).
+    // long it is the hints a player finds by themselves that go (the developer's other apps,
+    // then the comments' jump).
     if (focused() && !app_link(*focused()).empty())
     {
         const bool github = app_link(*focused()).starts_with("https://github.com/");
@@ -4244,7 +4234,7 @@ void Screen::draw(gfx::Renderer &renderer, const ui::Fonts &fonts)
                              i18n::trc(github ? "Open GitHub" : "Open page")};
     }
     detail[details++] = {ui::Button::circle, i18n::trc("Back")};
-    for (const ui::Button spare : {ui::Button::triangle, ui::Button::right_stick, ui::Button::r2})
+    for (const ui::Button spare : {ui::Button::right_stick, ui::Button::r2})
     {
         if (ui::measure_hints(fonts, detail, details) <= kWidth - 2.0f * kMargin)
             break;
