@@ -2689,6 +2689,12 @@ void Screen::draw_sort_label(const ui::Fonts &fonts, float right, float y)
                               kInk.with_alpha(0.6f), gfx::Align::right);
     ui::draw_button(list, fonts, ui::GlyphStyle::dark(), ui::Button::right_stick,
                     right - tw - 46.0f, y - 8.0f, 30);
+    // L3, beside it: the grid as a list, and back.
+    const float view_right = right - tw - 46.0f - 40.0f;
+    const float view_w = ui::text(list, fonts.regular, tr("View"), view_right, y, 22,
+                                  kInk.with_alpha(0.6f), gfx::Align::right);
+    ui::draw_button(list, fonts, ui::GlyphStyle::dark(), ui::Button::left_stick,
+                    view_right - view_w - 46.0f, y - 8.0f, 30);
 }
 
 // The other sections: a big title, its count and the order, over the
@@ -4169,8 +4175,6 @@ void Screen::draw(gfx::Renderer &renderer, const ui::Fonts &fonts)
     // page, so the row does not say them again.
     if (categories_here().size() >= 2)
         home[homes++] = {ui::Button::l2, i18n::trc("Category"), ui::Button::r2};
-    if (!discover())
-        home[homes++] = {ui::Button::left_stick, i18n::trc("View")};
     if (!all)
         home[homes++] = {ui::Button::square, i18n::trc("Downloads")};
     home[homes++] = {ui::Button::options, i18n::trc("Settings")};
@@ -4179,8 +4183,8 @@ void Screen::draw(gfx::Renderer &renderer, const ui::Fonts &fonts)
     else
         home[homes++] = {ui::Button::circle, i18n::trc("Hold to close")};
     // The row must fit between the margins in every language: when it doesn't, the hints a
-    // player finds by themselves go first (the view, then categories, then Downloads).
-    for (const ui::Button spare : {ui::Button::left_stick, ui::Button::l2, ui::Button::square})
+    // player finds by themselves go first (categories, then Downloads).
+    for (const ui::Button spare : {ui::Button::l2, ui::Button::square})
     {
         if (ui::measure_hints(fonts, home, homes) <= kWidth - 2.0f * kMargin)
             break;
