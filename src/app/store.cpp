@@ -3088,7 +3088,7 @@ void Screen::draw_row(const ui::Fonts &fonts, int k, unsigned layers)
                      kInk.with_alpha(0.78f * foot));
     }
     // Its numbers, at the right end, as a tile shows them: a sign and a count for the likes and
-    // for the comments, or the downloads in words behind their sign.
+    // for the comments.
     const float right = r.x + r.w - 28.0f;
     const auto *counts = social_shown() ? counts_of(app) : nullptr;
     if (counts && foot > 0.01f)
@@ -3112,15 +3112,16 @@ void Screen::draw_row(const ui::Fonts &fonts, int k, unsigned layers)
                      kInk.with_alpha(foot));
         }
     }
-    else if (app.downloads && foot > 0.01f)
+    // The downloads, in a column of their own before the likes and comments: the sign and the
+    // number (the sign says what it counts).
+    if (app.downloads && foot > 0.01f)
     {
-        const std::string words = downloads_text(*app.downloads);
-        const float words_x = right - fonts.regular.measure(words, 19);
+        const float column_x = r.x + 1330.0f;
         if (layers & kShapes)
-            download_sign(list, words_x - 24.0f, cy, 13.0f, kAccent.with_alpha(foot));
-        if (layers & kRegular)
-            ui::text(list, fonts.regular, words, words_x, centred(cy, 19), 19,
-                     kInk.with_alpha(0.7f * foot));
+            download_sign(list, column_x, cy, 13.0f, kAccent.with_alpha(foot));
+        if (layers & kSemibold)
+            ui::text(list, fonts.semibold, std::to_string(*app.downloads), column_x + 22.0f,
+                     centred(cy, 20), 20, kInk.with_alpha(foot));
     }
     list.pop_transform();
 }
