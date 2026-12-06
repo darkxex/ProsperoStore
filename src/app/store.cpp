@@ -3081,10 +3081,14 @@ void Screen::draw_row(const ui::Fonts &fonts, int k, unsigned layers)
             !app.installed.front().version.empty())
             version = app.installed.front().version + "  \xE2\x86\x92  " + version;
         if (!version.empty())
-            ui::text(list, fonts.regular, fonts.regular.font->fit("v" + version, 21, 250.0f),
-                     r.x + 900.0f, centred(cy, 21), 21, kInk.with_alpha(0.78f * foot));
+            ui::text(list, fonts.regular, fonts.regular.font->fit("v" + version, 21, 180.0f),
+                     r.x + 870.0f, centred(cy, 21), 21, kInk.with_alpha(0.78f * foot));
+        // The day of its last update, beside the version.
+        if (!app.updated.empty())
+            ui::text(list, fonts.regular, app.updated.substr(0, app.updated.find('T')),
+                     r.x + 1062.0f, centred(cy, 21), 21, kInk.with_alpha(0.6f * foot));
         if (app.size)
-            ui::text(list, fonts.regular, size_text(app.size), r.x + 1180.0f, centred(cy, 21), 21,
+            ui::text(list, fonts.regular, size_text(app.size), r.x + 1200.0f, centred(cy, 21), 21,
                      kInk.with_alpha(0.78f * foot));
     }
     // Its numbers, at the right end, as a tile shows them: a sign and a count for the likes and
