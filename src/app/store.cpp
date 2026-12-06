@@ -3083,10 +3083,10 @@ void Screen::draw_row(const ui::Fonts &fonts, int k, unsigned layers)
         if (!version.empty())
             ui::text(list, fonts.regular, fonts.regular.font->fit("v" + version, 21, 180.0f),
                      r.x + 870.0f, centred(cy, 21), 21, kInk.with_alpha(0.78f * foot));
-        // The day of its last update, beside the version.
-        if (!app.updated.empty())
-            ui::text(list, fonts.regular, app.updated.substr(0, app.updated.find('T')),
-                     r.x + 1062.0f, centred(cy, 21), 21, kInk.with_alpha(0.6f * foot));
+        // The day of the listed release, beside the version.
+        if (const auto &day = release_day(app); !day.empty())
+            ui::text(list, fonts.regular, day.substr(0, day.find('T')), r.x + 1062.0f,
+                     centred(cy, 21), 21, kInk.with_alpha(0.6f * foot));
         if (app.size)
             ui::text(list, fonts.regular, size_text(app.size), r.x + 1200.0f, centred(cy, 21), 21,
                      kInk.with_alpha(0.78f * foot));
