@@ -57,7 +57,8 @@ struct App
     bool ambient = false; // the background was made from the icon (make_ambient)
     hui::gfx::Color accent = hui::gfx::Color::rgb(0x42358f);
     std::uint64_t size = 0;
-    bool backdrop = false; // the catalog lists the app's own picture (a WebP) for it
+    bool backdrop = false;     // the catalog lists the app's own picture (a WebP) for it
+    std::uint32_t picture = 0; // that picture, once loaded: shown only on the app's page
     // From the catalog's index: the GitHub account the developer is grouped under (empty when the
     // catalog doesn't say), and how many times GitHub has served the release file (unset: unknown).
     std::string owner = {};
@@ -453,7 +454,7 @@ class Screen
     const App *busy_app(float &progress, const char *&phase) const;
     void draw_grid(const hui::ui::Fonts &fonts);
     bool draw_art(hui::gfx::DrawList &list, int index, const hui::gfx::Rect &rect, float alpha,
-                  float radius) const;
+                  float radius, bool own = false) const;
     void draw_job_card(const hui::ui::Fonts &fonts, std::uint32_t glass);
     void draw_page(const hui::ui::Fonts &fonts, std::uint32_t glass);
     void update_panel(const hui::InputFrame &input, hui::ui::Feedback &feedback);
@@ -498,8 +499,8 @@ class Screen
     int detail_tab_ = tab_about;
     std::string detail_tab_app_; // the app whose tab is shown: another app opens at the first
     void select_tab(int tab);
-    float backdrop_dwell_ = 0.0f;             // how long the stage has shown the same app
-    std::vector<std::string> backdrop_asked_; // the pictures asked for while the focus stayed
+    std::vector<std::string> backdrop_asked_; // the pictures asked for while the page stayed open
+    hui::tween::Timer picture_fade_;          // the picture arriving on an open page
     float tab_strip_ = -1.0f; // the height the article gave to the tabs when it was last laid out
     int comments_block_ = -1;
     bool at_comments_ = false;

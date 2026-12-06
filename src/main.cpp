@@ -362,9 +362,9 @@ int main()
     // longest gives its texture to the new one. Giving a texture new pixels
     // costs about a millisecond on the console; nothing is created or deleted.
     std::size_t icon_budget = 160; // 256 x 256: about 42 MB
-    // An app's own picture is up to 1920 x 1080 (8 MB as a texture): only a few are kept (the one
-    // in focus, its two neighbours and the last two).
-    constexpr std::size_t kLargeBudget = 12, kCodeBudget = 12, kBackdropBudget = 5;
+    // An app's own picture is up to 1920 x 1080 (8 MB as a texture): only a few are kept (the
+    // page open and the last two).
+    constexpr std::size_t kLargeBudget = 12, kCodeBudget = 12, kBackdropBudget = 3;
     std::uint64_t frame_number = 0;
     const auto place = [&](std::uint32_t Art::*slot, std::size_t budget, const std::string &id,
                            const Image &image) -> std::uint32_t
@@ -394,11 +394,7 @@ int main()
         else if (slot == &Art::ambient)
             screen.set_ambient(*victim_id, 0);
         else if (slot == &Art::backdrop)
-        {
-            // Back to the field made from its icon, until its own picture is asked for again.
-            screen.set_background(*victim_id, 0);
-            screen.set_ambient(*victim_id, victim->ambient);
-        }
+            screen.set_background(*victim_id, 0); // asked for again when its page opens
         glBindTexture(GL_TEXTURE_2D, texture);
         glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
         glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, image.width, image.height, 0, GL_RGBA,

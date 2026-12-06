@@ -1316,13 +1316,16 @@ void Screen::set_art(const std::string &id, std::uint32_t texture)
             app.art = texture;
 }
 
+// The app's own picture: shown behind its page, nowhere else (the grids and the stage keep the
+// field made from its icon).
 void Screen::set_background(const std::string &id, std::uint32_t texture)
 {
     for (auto &app : apps_)
         if (app.title_id == id)
         {
-            app.background = texture;
-            app.ambient = false;
+            app.picture = texture;
+            if (texture && page_app() && page_app()->title_id == id)
+                picture_fade_.start(0.5f);
         }
 }
 
@@ -2301,37 +2304,20 @@ void Screen::update(const InputFrame &raw, float dt, ui::Feedback &feedback)
         stage_previous_ = stage_;
         stage_ = stage;
         stage_fade_.start(0.55f);
-        backdrop_dwell_ = 0.0f;
         backdrop_asked_.clear();
     }
     stage_fade_.update(dt);
-    // The app's own picture, when the catalog lists one and it is not here yet: asked for after
-    // the focus has stayed a moment (moving along a row asks for nothing), at once when its page
-    // is open.
-    backdrop_dwell_ += dt;
-    if (stage_ >= 0 && (details_ || backdrop_dwell_ >= 0.15f))
+    // The app's own picture, when the catalog lists one and it is not here yet: asked for when an
+    // app's page opens, and only then (the grids and the stage keep the field made from the icon).
+    picture_fade_.update(dt);
+    if (!details_)
+        backdrop_asked_.clear();
+    else if (const App *open = page_app(); open && open->backdrop && !open->picture &&
+                                           std::find(backdrop_asked_.begin(), backdrop_asked_.end(),
+                                                     open->title_id) == backdrop_asked_.end())
     {
-        // The app in focus first, then the one before it and the one after it on its row, so
-        // that moving along the row finds their pictures ready.
-        std::vector<int> wanted{stage_};
-        if (zone_ == Zone::grid && !details_ && !visible_.empty())
-            for (const int next : {focus_ + 1, focus_ - 1})
-                if (next >= 0 && next < static_cast<int>(visible_.size()))
-                    wanted.push_back(static_cast<int>(visible_[static_cast<std::size_t>(next)]));
-        std::vector<std::string> ask;
-        for (const int index : wanted)
-        {
-            const App &candidate = apps_[static_cast<std::size_t>(index)];
-            if (candidate.backdrop && (!candidate.background || candidate.ambient) &&
-                std::find(backdrop_asked_.begin(), backdrop_asked_.end(), candidate.title_id) ==
-                    backdrop_asked_.end())
-            {
-                ask.push_back(candidate.title_id);
-                backdrop_asked_.push_back(candidate.title_id);
-            }
-        }
-        if (!ask.empty())
-            pending_backdrops = std::move(ask);
+        backdrop_asked_.push_back(open->title_id);
+        pending_backdrops = {open->title_id};
     }
     tint_.target(stage_ >= 0 ? apps_[static_cast<std::size_t>(stage_)].accent : kMid);
     tint_.update(dt, 3.0f);
@@ -2475,19 +2461,21 @@ const App *Screen::busy_app(float &progress, const char *&phase) const
     return nullptr;
 }
 
-// One app's key art over a rectangle, drifting slowly. False when it has none.
-bool Screen::draw_art(gfx::DrawList &list, int index, const Rect &rect, float alpha,
-                      float radius) const
+// One app's key art over a rectangle, drifting slowly. False when it has none. With own, the
+// picture the app ships (shown on its page) instead of the field behind it.
+bool Screen::draw_art(gfx::DrawList &list, int index, const Rect &rect, float alpha, float radius,
+                      bool own) const
 {
     if (index < 0 || alpha <= 0.004f)
         return index >= 0 && apps_[static_cast<std::size_t>(index)].background != 0;
     const App &app = apps_[static_cast<std::size_t>(index)];
-    if (!app.background)
+    const std::uint32_t texture = own && app.picture ? app.picture : app.background;
+    if (!texture)
         return false;
     // A full-screen picture keeps 16:9; the window into it drifts.
-    if (app.ambient || radius >= 0.5f)
+    if (!(own && app.picture) || radius >= 0.5f)
     {
-        list.image(app.background, rect, drift(art_clock_), kWhite.with_alpha(alpha), radius);
+        list.image(texture, rect, drift(art_clock_), kWhite.with_alpha(alpha), radius);
         return true;
     }
     // The app's own picture fades out toward the bottom, as on the website (its mask is a
@@ -2501,7 +2489,7 @@ bool Screen::draw_art(gfx::DrawList &list, int index, const Rect &rect, float al
     {
         const float from = kStops[i][0], to = kStops[i + 1][0];
         list.image_gradient(
-            app.background, {rect.x, rect.y + rect.h * from, rect.w, rect.h * (to - from)},
+            texture, {rect.x, rect.y + rect.h * from, rect.w, rect.h * (to - from)},
             {window.x, window.y + window.h * from, window.w, window.h * (to - from)},
             kWhite.with_alpha(alpha * kStops[i][1]), kWhite.with_alpha(alpha * kStops[i + 1][1]));
     }
@@ -3854,15 +3842,29 @@ void Screen::draw_page(const ui::Fonts &fonts, std::uint32_t glass)
     };
     auto &scene = scene_;
     const float veil = tween::smoothstep(t);
-    if (app.background)
+    // The app's own picture, once it is here, makes the page a key-art page; until then (and for
+    // an app without one) the page is what it was.
+    const bool own = app.picture != 0;
+    const bool has_art = own || app.background;
+    const bool keyart = own || (app.background && !app.ambient);
+    if (has_art)
     {
         // The picture fades out toward its foot, so a solid dark base goes under it: the home
-        // page behind this one must not show through.
+        // page behind this one must not show through. It fades in when it arrives late.
         const Rect art_rect = lerp(from, full, open);
+        const float arriving =
+            own && picture_fade_.running ? tween::smoothstep(picture_fade_.progress()) : 1.0f;
         const float art_alpha = tween::clamp01(t * 6.0f);
         const float art_radius = tween::lerp(kTileRadius, 0.0f, open);
-        scene.rounded_rect(art_rect, art_radius, kDeep.with_alpha(art_alpha));
-        draw_art(scene, index, art_rect, art_alpha, art_radius);
+        if (own)
+        {
+            scene.rounded_rect(art_rect, art_radius, kDeep.with_alpha(art_alpha));
+            if (arriving < 1.0f && app.background)
+                draw_art(scene, index, art_rect, art_alpha * (1.0f - arriving), art_radius);
+            draw_art(scene, index, art_rect, art_alpha * arriving, art_radius, true);
+        }
+        else
+            draw_art(scene, index, art_rect, art_alpha, art_radius);
         scene.gradient_rect_h({0, 0, 1460.0f, kHeight}, 0, kDeep.with_alpha(0.95f * veil),
                               kDeep.with_alpha(0.0f));
         scene.gradient_rect({0, 520.0f, kWidth, 560.0f}, 0, kDeep.with_alpha(0.0f),
@@ -3873,7 +3875,7 @@ void Screen::draw_page(const ui::Fonts &fonts, std::uint32_t glass)
 
     // In the overlay: the words on the left and the glass panel on the right.
     auto &list = overlay_;
-    if (!app.background)
+    if (!has_art)
     {
         // No key art: the home page blurs away behind glass, lit in the app's colour.
         list.glass(glass, full, 0, kWhite.with_alpha(veil));
@@ -3884,7 +3886,7 @@ void Screen::draw_page(const ui::Fonts &fonts, std::uint32_t glass)
     const float slide = 44.0f * motion() * (1.0f - tween::cubic_out(t));
     list.push_opacity(content);
     list.push_transform(1.0f, 0, 0, slide, 0);
-    if (app.background && !app.ambient)
+    if (keyart)
     {
         list.shadow({kPageIcon.x, kPageIcon.y + 16.0f, kPageIcon.w, kPageIcon.h}, 30, 40,
                     kBlack.with_alpha(0.55f));
@@ -4038,7 +4040,7 @@ void Screen::draw_page(const ui::Fonts &fonts, std::uint32_t glass)
     }
 
     // An app without key art: its icon flies from the tile to the page.
-    if (!app.background || app.ambient)
+    if (!keyart)
     {
         const float size = from.h * 0.48f;
         const Rect icon_from{from.cx() - size * 0.5f, from.y + from.h * 0.4f - size * 0.5f, size,
