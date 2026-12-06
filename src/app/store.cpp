@@ -2473,7 +2473,7 @@ bool Screen::draw_art(gfx::DrawList &list, int index, const Rect &rect, float al
     if (!texture)
         return false;
     // A full-screen picture keeps 16:9; the window into it drifts.
-    if (!(own && app.picture) || radius >= 0.5f)
+    if (!(own && app.picture))
     {
         list.image(texture, rect, drift(art_clock_), kWhite.with_alpha(alpha), radius);
         return true;
@@ -2487,11 +2487,22 @@ bool Screen::draw_art(gfx::DrawList &list, int index, const Rect &rect, float al
     const Rect window = drift(art_clock_);
     for (std::size_t i = 0; i + 1 < std::size(kStops); ++i)
     {
-        const float from = kStops[i][0], to = kStops[i + 1][0];
+        // The first slice carries the rounded corners (the page opens out of its tile); the
+        // second reaches up under it by the radius, so the corners' bite out of the first
+        // slice's foot is filled.
+        float from = kStops[i][0];
+        const float to = kStops[i + 1][0];
+        float opacity_from = kStops[i][1];
+        if (i == 1 && radius > 0.0f)
+        {
+            from -= std::min(radius / rect.h, from);
+            opacity_from = 1.0f;
+        }
         list.image_gradient(
             texture, {rect.x, rect.y + rect.h * from, rect.w, rect.h * (to - from)},
             {window.x, window.y + window.h * from, window.w, window.h * (to - from)},
-            kWhite.with_alpha(alpha * kStops[i][1]), kWhite.with_alpha(alpha * kStops[i + 1][1]));
+            kWhite.with_alpha(alpha * opacity_from), kWhite.with_alpha(alpha * kStops[i + 1][1]),
+            i == 0 ? radius : 0.0f);
     }
     return true;
 }
