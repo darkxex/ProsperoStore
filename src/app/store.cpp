@@ -3091,9 +3091,20 @@ void Screen::draw_row(const ui::Fonts &fonts, int k, unsigned layers)
             ui::text(list, fonts.regular, size_text(app.size), r.x + 1200.0f, centred(cy, 21), 21,
                      kInk.with_alpha(0.78f * foot));
     }
-    // Its numbers, at the right end, as a tile shows them: a sign and a count for the likes and
-    // for the comments.
-    const float right = r.x + r.w - 28.0f;
+    // Its numbers, at the right end, as a tile shows them: the likes and the comments, then the
+    // downloads last, each with a sign that says what it counts.
+    float right = r.x + r.w - 28.0f;
+    if (app.downloads && foot > 0.01f)
+    {
+        const std::string text = std::to_string(*app.downloads);
+        const float text_x = right - fonts.semibold.measure(text, 20);
+        if (layers & kShapes)
+            download_sign(list, text_x - 22.0f, cy, 13.0f, kAccent.with_alpha(foot));
+        if (layers & kSemibold)
+            ui::text(list, fonts.semibold, text, text_x, centred(cy, 20), 20,
+                     kInk.with_alpha(foot));
+        right = text_x - 22.0f - 34.0f;
+    }
     const auto *counts = social_shown() ? counts_of(app) : nullptr;
     if (counts && foot > 0.01f)
     {
@@ -3115,17 +3126,6 @@ void Screen::draw_row(const ui::Fonts &fonts, int k, unsigned layers)
             ui::text(list, fonts.semibold, comments, comments_x, centred(cy, 20), 20,
                      kInk.with_alpha(foot));
         }
-    }
-    // The downloads, in a column of their own before the likes and comments: the sign and the
-    // number (the sign says what it counts).
-    if (app.downloads && foot > 0.01f)
-    {
-        const float column_x = r.x + 1330.0f;
-        if (layers & kShapes)
-            download_sign(list, column_x, cy, 13.0f, kAccent.with_alpha(foot));
-        if (layers & kSemibold)
-            ui::text(list, fonts.semibold, std::to_string(*app.downloads), column_x + 22.0f,
-                     centred(cy, 20), 20, kInk.with_alpha(foot));
     }
     list.pop_transform();
 }
