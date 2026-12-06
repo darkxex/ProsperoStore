@@ -111,9 +111,9 @@ class Service
             likes_stale_ = true;
     }
     bool request_icons(const std::vector<std::string> &ids);
-    // The app's own picture, if the catalog lists one: asked for by the app in focus or open. Only
-    // the latest request counts. Never blocks: false means "ask again next frame".
-    bool request_backdrop(const std::string &id);
+    // The apps' own pictures, if the catalog lists them: the one in focus or open first, then its
+    // neighbours. Only the latest list counts. Never blocks: false means "ask again next frame".
+    bool request_backdrops(const std::vector<std::string> &ids);
     void report_frames(std::string report);
     // Never block: false means "ask again next frame" (or the queue is full).
     // location is the scanned folder that holds, or will hold, the app's folder.
@@ -193,7 +193,7 @@ class Service
     std::vector<Update> updates_;
     std::string detail_;
     std::vector<std::string> icons_;
-    std::string backdrop_id_;
+    std::vector<std::string> backdrop_ids_;
     std::vector<catalog::Entry> entries_;
     std::map<std::string, std::string> versions_;
     std::deque<Job> jobs_;

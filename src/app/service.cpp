@@ -112,12 +112,14 @@ bool Service::request_icons(const std::vector<std::string> &ids)
     icons_ = ids;
     return true;
 }
-bool Service::request_backdrop(const std::string &id)
+bool Service::request_backdrops(const std::vector<std::string> &ids)
 {
+    if (ids.size() > 8)
+        return false;
     std::unique_lock lock(mutex_, std::try_to_lock);
     if (!lock.owns_lock())
         return false;
-    backdrop_id_ = id;
+    backdrop_ids_ = ids;
     return true;
 }
 void Service::publish(Update update)
@@ -1190,14 +1192,14 @@ void Service::load_icons()
             bool picture_online = false;
             {
                 std::lock_guard lock(mutex_);
-                if (!backdrop_id_.empty())
+                if (!backdrop_ids_.empty())
                 {
                     const auto found =
-                        std::find_if(entries_.begin(), entries_.end(),
-                                     [&](const auto &item) { return item.id == backdrop_id_; });
+                        std::find_if(entries_.begin(), entries_.end(), [&](const auto &item)
+                                     { return item.id == backdrop_ids_.front(); });
                     if (found != entries_.end())
                         wanted = *found;
-                    backdrop_id_.clear();
+                    backdrop_ids_.erase(backdrop_ids_.begin());
                     picture_generation = generation_;
                     picture_online = online_;
                 }

@@ -362,8 +362,9 @@ int main()
     // longest gives its texture to the new one. Giving a texture new pixels
     // costs about a millisecond on the console; nothing is created or deleted.
     std::size_t icon_budget = 160; // 256 x 256: about 42 MB
-    // An app's own picture is up to 1920 x 1080 (8 MB as a texture): only a few are kept.
-    constexpr std::size_t kLargeBudget = 12, kCodeBudget = 12, kBackdropBudget = 3;
+    // An app's own picture is up to 1920 x 1080 (8 MB as a texture): only a few are kept (the one
+    // in focus, its two neighbours and the last two).
+    constexpr std::size_t kLargeBudget = 12, kCodeBudget = 12, kBackdropBudget = 5;
     std::uint64_t frame_number = 0;
     const auto place = [&](std::uint32_t Art::*slot, std::size_t budget, const std::string &id,
                            const Image &image) -> std::uint32_t
@@ -685,8 +686,9 @@ int main()
                 screen.set_developer_qr(link, developer_code);
             }
         }
-        if (!screen.pending_backdrop.empty() && service.request_backdrop(screen.pending_backdrop))
-            screen.pending_backdrop.clear();
+        if (!screen.pending_backdrops.empty() &&
+            service.request_backdrops(screen.pending_backdrops))
+            screen.pending_backdrops.clear();
         if (!screen.pending_browser_url.empty())
         {
             // "Open page" (L3): the app's page in the console's browser.

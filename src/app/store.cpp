@@ -2309,15 +2309,29 @@ void Screen::update(const InputFrame &raw, float dt, ui::Feedback &feedback)
     // the focus has stayed a moment (moving along a row asks for nothing), at once when its page
     // is open.
     backdrop_dwell_ += dt;
-    if (stage_ >= 0)
+    if (stage_ >= 0 && (details_ || backdrop_dwell_ >= 0.15f))
     {
-        const App &shown_app = apps_[static_cast<std::size_t>(stage_)];
-        if (shown_app.backdrop && (!shown_app.background || shown_app.ambient) &&
-            backdrop_asked_ != shown_app.title_id && (details_ || backdrop_dwell_ >= 0.35f))
+        // The app in focus first, then the one before it and the one after it on its row, so
+        // that moving along the row finds their pictures ready.
+        std::vector<int> wanted{stage_};
+        if (zone_ == Zone::grid && !details_ && !visible_.empty())
+            for (const int next : {focus_ + 1, focus_ - 1})
+                if (next >= 0 && next < static_cast<int>(visible_.size()))
+                    wanted.push_back(static_cast<int>(visible_[static_cast<std::size_t>(next)]));
+        std::vector<std::string> ask;
+        for (const int index : wanted)
         {
-            pending_backdrop = shown_app.title_id;
-            backdrop_asked_ = shown_app.title_id;
+            const App &candidate = apps_[static_cast<std::size_t>(index)];
+            if (candidate.backdrop && (!candidate.background || candidate.ambient) &&
+                std::find(backdrop_asked_.begin(), backdrop_asked_.end(), candidate.title_id) ==
+                    backdrop_asked_.end())
+            {
+                ask.push_back(candidate.title_id);
+                backdrop_asked_.push_back(candidate.title_id);
+            }
         }
+        if (!ask.empty())
+            pending_backdrops = std::move(ask);
     }
     tint_.target(stage_ >= 0 ? apps_[static_cast<std::size_t>(stage_)].accent : kMid);
     tint_.update(dt, 3.0f);
