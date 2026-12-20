@@ -23,6 +23,19 @@ int main()
     assert(!update_available("02.000.000", "01.999.999"));
     assert(!update_available("unknown", "01.000.000"));
     assert(!update_available("1.000.000", "01.000.000"));
+    // A one-digit major is the same version without its leading zero.
+    assert(canonical_version("1.000.350") == "01.000.350");
+    assert(canonical_version("01.000.350") == "01.000.350");
+    for (const char *bad : {"", "1.000.35", "1.000.3500", "v1.000.350", ".1.000.35", "001.000.350",
+                            "1-000-350", "a.000.350", "10.000.35"})
+        assert(canonical_version(bad).empty());
+    assert(update_available("1.000.320", "1.000.350"));
+    assert(update_available("01.000.110", "1.000.350"));
+    assert(update_available("1.000.350", "01.000.360"));
+    assert(!update_available("1.000.350", "01.000.350"));
+    assert(!update_available("01.000.350", "1.000.320"));
+    assert(update_available("9.999.999", "10.000.000"));
+    assert(!update_available("1.000.350", "1.000.35"));
     assert(sha256("abc") == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
     assert(api_url("https://prosperostore.net/api/v1/index.json"));
     std::string base = "unchanged";
@@ -238,6 +251,23 @@ int main()
     assert(versions.at("PPSA99000").empty());
     assert(!parse_versions(R"({"schema":3,"apps":{"PPSA99000":{"content_version":"latest"}}})",
                            versions, error));
+    assert(parse_versions(R"({"schema":3,"apps":{"PPSA01234":{"content_version":"1.000.350"}}})",
+                          versions, error));
+    assert(versions.at("PPSA01234") == "01.000.350");
+    // An app installed with a version without its leading zero is read as the same version.
+    Entry installed;
+    assert(parse_installed(
+        R"({"titleId":"PPSA01234","contentVersion":"1.000.350","localizedParameters":{"defaultLanguage":"en-US","en-US":{"titleName":"Example App"}}})",
+        installed, error));
+    assert(installed.content_version == "01.000.350" && installed.name == "Example App");
+    assert(!parse_installed(
+        R"({"titleId":"PPSA01234","contentVersion":"1.000.35","localizedParameters":{"defaultLanguage":"en-US","en-US":{"titleName":"Example App"}}})",
+        installed, error));
+    Receipt plain{"PPSA01234", "/data/homebrew",     "1.000.350",
+                  "1.000.350", std::string(64, 'a'), "now"};
+    Receipt read_back;
+    assert(parse_receipt(format_receipt(plain), read_back, error) &&
+           read_back.content_version == "01.000.350");
 
     // Two apps can share a title ID: the second is in "shared" and has its own id.
     assert(record_id("FAKE77031") && record_id("FAKE77031-janedoe") && !record_id("CUSA01234-x"));

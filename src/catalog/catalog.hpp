@@ -24,7 +24,12 @@ bool title_id(std::string_view value);
 // A catalog id: a title ID, or TITLEID-owner for an app that shares its title ID with another
 // (apps/PPSA01234-janedoe.json). The console only knows the title ID.
 bool record_id(std::string_view value);
+// A content version in its NN.NNN.NNN form (01.000.350).
 bool version(std::string_view value);
+// A content version as NN.NNN.NNN: a one-digit major (1.000.350) gains its leading zero, so the
+// two spellings are the same version. "" when the value is neither.
+std::string canonical_version(std::string_view value);
+// Both in either spelling; the versions are compared as NN.NNN.NNN.
 bool update_available(std::string_view installed, std::string_view available);
 // The catalog is published twice: on its own site, and as a mirror for networks that block that
 // site. Both are signed with the same keys; each has its own manifest, because the icon
