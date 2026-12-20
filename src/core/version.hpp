@@ -11,7 +11,8 @@ namespace hui
 {
 
 // The "contentVersion" value (PlayStation NN.NNN.NNN, e.g. "01.000.000") from
-// param.json text, or "" when it is missing or malformed. Release tags use the
+// param.json text, or "" when it is missing or malformed. A one-digit major
+// ("1.000.000") is returned with its leading zero. Release tags use the
 // same string, so what the app shows matches the GitHub release.
 std::string content_version(std::string_view param_json);
 

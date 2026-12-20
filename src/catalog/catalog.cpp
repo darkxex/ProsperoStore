@@ -166,7 +166,8 @@ bool read_entry(yyjson_val *value, Entry &entry, bool detail)
         return false;
     if (!entry.large_icon.empty() && !api_url(entry.large_icon))
         return false;
-    if (!entry.content_version.empty() && !version(entry.content_version))
+    if (!entry.content_version.empty() &&
+        (entry.content_version = canonical_version(entry.content_version)).empty())
         return false;
     auto *size = yyjson_obj_get(value, "size");
     if (size && !yyjson_is_null(size))
@@ -331,9 +332,16 @@ bool version(std::string_view value)
     return true;
 }
 
+std::string canonical_version(std::string_view value)
+{
+    std::string out = value.size() == 9 ? "0" + std::string(value) : std::string(value);
+    return version(out) ? out : std::string();
+}
+
 bool update_available(std::string_view installed, std::string_view available)
 {
-    return version(installed) && version(available) && available > installed;
+    const std::string from = canonical_version(installed), to = canonical_version(available);
+    return !from.empty() && !to.empty() && to > from;
 }
 
 bool api_url(std::string_view url)
@@ -787,7 +795,7 @@ bool parse_installed(std::string_view body, Entry &out, std::string &error)
     Entry candidate;
     if (!root || !field(root, "titleId", candidate.id, 9, true) || !title_id(candidate.id) ||
         !field(root, "contentVersion", candidate.content_version, 10, true) ||
-        !version(candidate.content_version))
+        (candidate.content_version = canonical_version(candidate.content_version)).empty())
         return false;
     auto *localized = yyjson_obj_get(root, "localizedParameters");
     if (localized && !yyjson_is_obj(localized))
@@ -819,7 +827,7 @@ bool parse_receipt(std::string_view body, Receipt &out, std::string &error)
     if (!root || !field(root, "titleId", candidate.id, 9, true) || !title_id(candidate.id) ||
         !field(root, "location", candidate.location, 1023, true) ||
         !field(root, "contentVersion", candidate.content_version, 10, true) ||
-        !version(candidate.content_version) ||
+        (candidate.content_version = canonical_version(candidate.content_version)).empty() ||
         !field(root, "releaseTag", candidate.release_tag, 128, true) ||
         !field(root, "sha256", candidate.digest, 64, true) ||
         !hex_bytes(candidate.digest, digest) ||
@@ -887,7 +895,8 @@ bool parse_journal(std::string_view body, Journal &out, std::string &error)
         !field(root, "titleId", candidate.id, 9, true) || !title_id(candidate.id) ||
         !field(root, "location", candidate.location, 1023, true) ||
         !field(root, "contentVersion", candidate.content_version, 10) ||
-        (!candidate.content_version.empty() && !version(candidate.content_version)) ||
+        (!candidate.content_version.empty() &&
+         (candidate.content_version = canonical_version(candidate.content_version)).empty()) ||
         !field(root, "releaseTag", candidate.release_tag, 128) ||
         !field(root, "sha256", candidate.digest, 64) ||
         (!candidate.digest.empty() && !hex_bytes(candidate.digest, digest)) ||
@@ -952,7 +961,7 @@ bool parse_versions(std::string_view body, std::map<std::string, std::string> &o
                 std::string content;
                 if (!record_id(id) || !yyjson_is_obj(value) ||
                     !field(value, "content_version", content, 10) ||
-                    (!content.empty() && !version(content)))
+                    (!content.empty() && (content = canonical_version(content)).empty()))
                     return false;
                 versions.emplace(id, content);
             }
