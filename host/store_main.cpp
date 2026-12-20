@@ -1108,7 +1108,7 @@ int main(int argc, char **argv)
                 // The page of the developer of the first app whose details are here.
                 screen.open_developer("BlackBearReloaded");
                 const std::string link = screen.pending_developer_link.empty()
-                                             ? "https://github.com/blackbearreloaded"
+                                             ? "https://github.com/blackbearrevived"
                                              : screen.pending_developer_link;
                 hui::Image qr;
                 assert(hui::encode_qr(link, qr));

@@ -23,7 +23,7 @@ enum class Site
 // The fixture is a signed copy recorded from the mirror's first home, so the icon addresses inside
 // it still name that place; changing them would break the signature.
 constexpr std::string_view kFixtureIcons =
-    "https://blackbearreloaded.github.io/ps5-homebrew-catalog/";
+    "https://blackbearrevived.github.io/ps5-homebrew-catalog/";
 Site main_site = Site::unreachable;
 Site mirror_site = Site::working;
 std::map<std::string, unsigned> asked;

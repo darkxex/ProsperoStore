@@ -1,6 +1,6 @@
 [
   {
-    "repository": "https://github.com/blackbearreloaded/ps5-native-app-boilerplate",
+    "repository": "https://github.com/blackbearrevived/ps5-native-app-boilerplate",
     "commit": "e6d1109166c29d96f0b7bad41779285bc0752553",
     "overlays": [
       {
@@ -187,7 +187,7 @@
       "tools/setup-native-dependencies.sh": "macOS host checks from @JMUtechnologies (ProsperoStore PR 30), as in boilerplate PR 13.",
       "examples/sandbox-elevation/elevation.hpp": "Diagnostics only: elevation::step() and step_code() report the last step request() reached. Store-only until the boilerplate kit takes it.",
       "examples/sandbox-elevation/src/elevation.cpp": "Diagnostics only: elevation::step() and step_code() report the last step request() reached. Store-only until the boilerplate kit takes it.",
-      "tools/build-lapy-helper.py": "Lapy helper from mpereiraesaa/PS5-Lapy-JB-Daemon 57fcc19, fetched from there because the blackbearreloaded fork is gone (our donor-release fix, upstream PR 48, upstream PR 49 for the 32-byte credential attributes, and the guarded target lifetime of upstream PR 50) built with payload SDK v0.42, which knows firmware 13.40 to 13.60. Store-only until upstream merges them.",
+      "tools/build-lapy-helper.py": "Lapy helper from mpereiraesaa/PS5-Lapy-JB-Daemon 57fcc19, fetched from there because the blackbearrevived fork is gone (our donor-release fix, upstream PR 48, upstream PR 49 for the 32-byte credential attributes, and the guarded target lifetime of upstream PR 50) built with payload SDK v0.42, which knows firmware 13.40 to 13.60. Store-only until upstream merges them.",
       "host/platform_host.cpp": "hui::sys::language_id() for the host: the console's language is read from STORE_CONSOLE_LANGUAGE (1, English, when it is not set), to see the store in each language. hui::sys::open_browser() is a stub that reports failure (the host has no console browser). Store-only until the boilerplate kit takes it.",
       "src/platform/ps5/system.cpp": "hui::sys::language_id() reads the console's language (SCE_SYSTEM_SERVICE_PARAM_ID_LANG), 1 when it cannot be read; the store starts in it. hui::sys::open_browser() opens an https address in the console's web browser (sceSystemServiceLaunchWebBrowser). Store-only until the boilerplate kit takes it.",
       "src/platform/ps5/system.hpp": "hui::sys::language_id(), the console's language for the store's own words. hui::sys::open_browser(), an https address in the console's web browser. Store-only until the boilerplate kit takes it.",
@@ -214,7 +214,7 @@
     }
   },
   {
-    "repository": "https://github.com/blackbearreloaded/ps5-homebrew-ui",
+    "repository": "https://github.com/blackbearrevived/ps5-homebrew-ui",
     "commit": "6f11ea5ea8edc496e1f7925b9ca389541ecd0381",
     "overlays": [
       {
@@ -553,7 +553,7 @@
       "src/audio/music.hpp": "Adds the custom-track parameter and MP3 decoding state used by ProsperoStore (commits 92305f5 and d7383d2).",
       "src/ui/components/dialog.cpp": "Highlights the app name in the confirmation before managing an installed app (ProsperoStore commit 4241555).",
       "src/ui/components/dialog.hpp": "Adds the highlighted-text field for the installed-app confirmation (ProsperoStore commit 4241555).",
-      "tools/fetch-opengl-sdk.sh": "Downloads the SDK from darkxex/ps5-opengl, a mirror of blackbearreloaded/ps5-opengl, which is gone: the same archive, the same SHA-256. Store-only until the boilerplate kit takes it.",
+      "tools/fetch-opengl-sdk.sh": "Downloads the SDK from darkxex/ps5-opengl, a mirror of blackbearrevived/ps5-opengl, which is gone: the same archive, the same SHA-256. Store-only until the boilerplate kit takes it.",
       "tools/prepare-opengl.sh": "Keeps only the last line fetch-opengl-sdk.sh prints, the SDK path; from @JMUtechnologies (ProsperoStore PR 30).",
       "assets/fonts/dejavu-sans-mono.huifont": "Baked with the kit's font baker and its `2048 european` glyph set (accented Latin, Greek, Cyrillic) instead of the basic set, because the store shows names it did not write.",
       "assets/fonts/inter-regular.huifont": "Baked with the kit's font baker and its `2048 european` glyph set (accented Latin, Greek, Cyrillic) instead of the basic set, because the store shows names it did not write.",

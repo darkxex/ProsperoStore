@@ -93,7 +93,7 @@ It is an alpha; the current version is the newest one on the
 1. Make sure the console runs ShadowMountPlus 1.7beta4 or newer and a payload loader on port 9021
    (see the warning above).
 2. Download `PPSA99000.zip` from the release and unzip it. A release ZIP built by the workflow can
-   be checked with `gh attestation verify PPSA99000.zip -R blackbearreloaded/ProsperoStore`
+   be checked with `gh attestation verify PPSA99000.zip -R blackbearrevived/ProsperoStore`
    (GitHub CLI); this covers releases built by GitHub Actions from now on, not earlier ones.
 3. Copy the `PPSA99000` folder into a folder ShadowMountPlus scans, for example
    `/data/homebrew`, so that `eboot.bin` ends up at `/data/homebrew/PPSA99000/eboot.bin` (not one
@@ -391,13 +391,13 @@ in [the catalog's `docs/api.md`](https://github.com/darkxex/ps5-homebrew-catalog
 > their apps there, and ProsperoStore installs what it lists.
 
 > [!IMPORTANT]
-> **Built on the [PS5 Native App Boilerplate](https://github.com/blackbearreloaded/ps5-native-app-boilerplate)**,
+> **Built on the [PS5 Native App Boilerplate](https://github.com/blackbearrevived/ps5-native-app-boilerplate)**,
 > the native foundation also used by ProsperoEden and ProsperoLight: application structure,
 > runtime, packaging, sandbox elevation and the self-update helper.
 
 > [!IMPORTANT]
-> **The interface is built with [ps5-homebrew-ui](https://github.com/blackbearreloaded/ps5-homebrew-ui)**
-> and drawn with [ps5-opengl](https://github.com/blackbearreloaded/ps5-opengl).
+> **The interface is built with [ps5-homebrew-ui](https://github.com/blackbearrevived/ps5-homebrew-ui)**
+> and drawn with [ps5-opengl](https://github.com/blackbearrevived/ps5-opengl).
 
 ## Thanks
 

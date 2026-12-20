@@ -19,16 +19,16 @@ verified, and the catalog it trusts is signed.
 It is built on top of two of our own repositories, and on nothing that
 duplicates them:
 
-- **[ps5-native-app-boilerplate](https://github.com/blackbearreloaded/ps5-native-app-boilerplate)**, the native app template: build,
+- **[ps5-native-app-boilerplate](https://github.com/blackbearrevived/ps5-native-app-boilerplate)**, the native app template: build,
   packaging, runtime, lint and tests, the sandbox elevation and the update
   check.
-- **[ps5-homebrew-ui](https://github.com/blackbearreloaded/ps5-homebrew-ui)** (Homebrew UI Lab, private), the UI library: its
+- **[ps5-homebrew-ui](https://github.com/blackbearrevived/ps5-homebrew-ui)** (Homebrew UI Lab, private), the UI library: its
   renderer, component library, themes, sound and its `store` design.
 
-Rendering is [ps5-opengl](https://github.com/blackbearreloaded/ps5-opengl) (OpenGL 4.6 Core, SDK 1.0.2). The catalog side
+Rendering is [ps5-opengl](https://github.com/blackbearrevived/ps5-opengl) (OpenGL 4.6 Core, SDK 1.0.2). The catalog side
 is the store API specified in the
 [catalog repository](https://github.com/darkxex/ps5-homebrew-catalog)'s `docs/api.md`. Console work follows the
-[ps5-agent-runbook](https://github.com/blackbearreloaded/ps5-agent-runbook). [Foundations](#foundations) says how the store
+[ps5-agent-runbook](https://github.com/blackbearrevived/ps5-agent-runbook). [Foundations](#foundations) says how the store
 builds on the two repositories, and [The quality bar](#the-quality-bar) says
 what "extremely high quality" means here, in checks a milestone passes or
 fails.
@@ -68,17 +68,17 @@ The store is an app **built from the boilerplate** whose interface is **built
 from the UI library**. Both are ours, both have run on a console, and the store
 is their first demanding customer. The rules:
 
-### [ps5-native-app-boilerplate](https://github.com/blackbearreloaded/ps5-native-app-boilerplate)
+### [ps5-native-app-boilerplate](https://github.com/blackbearrevived/ps5-native-app-boilerplate)
 
 | The store takes from it | How |
 | --- | --- |
 | Project skeleton, build, packaging (`make`, the `.zip` release) | The repository is created from the template and keeps its `Makefile`, `tools/` and `tooling/` |
 | Lint, formatting, static analysis, host test setup, CI | The store's own code passes the same `make lint` and `make test`; static analysis (clang-tidy) runs in a local `make lint` or `make tidy`, not in GitHub Actions |
 | `sce_sys/` layout and versioning from `param.json` | As the template's README sets it; this is also what makes the store conformant with the catalog |
-| Sandbox elevation ([`docs/SANDBOX_ELEVATION.md`](https://github.com/blackbearreloaded/ps5-native-app-boilerplate/blob/main/docs/SANDBOX_ELEVATION.md)) | The example's client and helper, with the helper built for PPSA99000 |
-| Update check ([`docs/UPDATE_CHECK.md`](https://github.com/blackbearreloaded/ps5-native-app-boilerplate/blob/main/docs/UPDATE_CHECK.md)) | Its HTTPS transport is the starting point for the store's network layer; the store's own update notice uses it as it is |
+| Sandbox elevation ([`docs/SANDBOX_ELEVATION.md`](https://github.com/blackbearrevived/ps5-native-app-boilerplate/blob/main/docs/SANDBOX_ELEVATION.md)) | The example's client and helper, with the helper built for PPSA99000 |
+| Update check ([`docs/UPDATE_CHECK.md`](https://github.com/blackbearrevived/ps5-native-app-boilerplate/blob/main/docs/UPDATE_CHECK.md)) | Its HTTPS transport is the starting point for the store's network layer; the store's own update notice uses it as it is |
 
-### [ps5-homebrew-ui](https://github.com/blackbearreloaded/ps5-homebrew-ui)
+### [ps5-homebrew-ui](https://github.com/blackbearrevived/ps5-homebrew-ui)
 
 | The store takes from it | How |
 | --- | --- |
@@ -174,10 +174,10 @@ passes every line is the goal; a larger one that misses lines is not.
 | Piece | Used for | State |
 | --- | --- | --- |
 | Store API, `https://prosperostore.net/api/v1/` | Catalog data, versions, icons | Live. Specified in the catalog's `docs/api.md`; versioned (`schema` 3) and signed. |
-| [`ps5-native-app-boilerplate`](https://github.com/blackbearreloaded/ps5-native-app-boilerplate) | Build, packaging, runtime, title layout (see [Foundations](#foundations)) | In use by every Prospero app. |
+| [`ps5-native-app-boilerplate`](https://github.com/blackbearrevived/ps5-native-app-boilerplate) | Build, packaging, runtime, title layout (see [Foundations](#foundations)) | In use by every Prospero app. |
 | Sandbox elevation (`docs/SANDBOX_ELEVATION.md` in the boilerplate) | Reaching `/data` and the other install locations | Used by ProsperoEden. |
-| [`ps5-opengl`](https://github.com/blackbearreloaded/ps5-opengl) SDK 1.0.2 | Rendering | SDK 1.0.0 passed the OpenGL 4.6 conformance run.  |
-| [`ps5-homebrew-ui`](https://github.com/blackbearreloaded/ps5-homebrew-ui) | Components, themes, sound, the `store` design, the PC host renderer, the remote test requests (see [Foundations](#foundations)) | All 21 designs validated on a console at 4K, 16.68 ms average frame. |
+| [`ps5-opengl`](https://github.com/blackbearrevived/ps5-opengl) SDK 1.0.2 | Rendering | SDK 1.0.0 passed the OpenGL 4.6 conformance run.  |
+| [`ps5-homebrew-ui`](https://github.com/blackbearrevived/ps5-homebrew-ui) | Components, themes, sound, the `store` design, the PC host renderer, the remote test requests (see [Foundations](#foundations)) | All 21 designs validated on a console at 4K, 16.68 ms average frame. |
 | libcurl 8.18.0 + OpenSSL 3.5.2 (PacBrew), with the boilerplate's `console_curl.c` | HTTPS, elevated | **[proven]** elevated in ProsperoRadio and sandboxed in ProsperoLichess, with certificate checks against the console's `CA_LIST.cer`. |
 | `sceHttp` / `sceSsl` / `sceNet` | HTTPS, sandboxed only | **[proven]** in a sandbox; fails on every public site once elevated (3.2), so the store can't use it. |
 | ProsperoEden's crash report and clean exit | Diagnostics, and closing without a forced kill | **[proven]** on a console. |
@@ -956,10 +956,10 @@ To be confirmed and listed in `THIRD_PARTY_NOTICES.md` when each is added.
 
 | Repository | Role |
 | --- | --- |
-| [ps5-native-app-boilerplate](https://github.com/blackbearreloaded/ps5-native-app-boilerplate) | The template the store is created from; elevation and update check |
-| [ps5-homebrew-ui](https://github.com/blackbearreloaded/ps5-homebrew-ui) (private) | The UI library: renderer, components, themes, sound, the `store` design |
-| [ps5-opengl](https://github.com/blackbearreloaded/ps5-opengl) | The OpenGL 4.6 SDK both of them render with |
+| [ps5-native-app-boilerplate](https://github.com/blackbearrevived/ps5-native-app-boilerplate) | The template the store is created from; elevation and update check |
+| [ps5-homebrew-ui](https://github.com/blackbearrevived/ps5-homebrew-ui) (private) | The UI library: renderer, components, themes, sound, the `store` design |
+| [ps5-opengl](https://github.com/blackbearrevived/ps5-opengl) | The OpenGL 4.6 SDK both of them render with |
 | [ps5-homebrew-catalog](https://github.com/darkxex/ps5-homebrew-catalog) | The catalog, its signed store API (`docs/api.md`) and version rules (`docs/versioning.md`) |
-| [ps5-agent-runbook](https://github.com/blackbearreloaded/ps5-agent-runbook) (private) | The contract for every console run |
-| [ps5-homebrew-dev-protocol](https://github.com/blackbearreloaded/ps5-homebrew-dev-protocol) | The launch helper and console tooling |
+| [ps5-agent-runbook](https://github.com/blackbearrevived/ps5-agent-runbook) (private) | The contract for every console run |
+| [ps5-homebrew-dev-protocol](https://github.com/blackbearrevived/ps5-homebrew-dev-protocol) | The launch helper and console tooling |
 | [ShadowMountPlus](https://github.com/drakmor/ShadowMountPlus) | Registers installed apps on the console |
