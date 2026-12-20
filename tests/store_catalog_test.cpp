@@ -251,19 +251,19 @@ int main()
     assert(versions.at("PPSA99000").empty());
     assert(!parse_versions(R"({"schema":3,"apps":{"PPSA99000":{"content_version":"latest"}}})",
                            versions, error));
-    assert(parse_versions(R"({"schema":3,"apps":{"PPSA99002":{"content_version":"1.000.350"}}})",
+    assert(parse_versions(R"({"schema":3,"apps":{"PPSA01234":{"content_version":"1.000.350"}}})",
                           versions, error));
-    assert(versions.at("PPSA99002") == "01.000.350");
+    assert(versions.at("PPSA01234") == "01.000.350");
     // An app installed with a version without its leading zero is read as the same version.
     Entry installed;
     assert(parse_installed(
-        R"({"titleId":"PPSA99002","contentVersion":"1.000.350","localizedParameters":{"defaultLanguage":"en-US","en-US":{"titleName":"ProsperoLight"}}})",
+        R"({"titleId":"PPSA01234","contentVersion":"1.000.350","localizedParameters":{"defaultLanguage":"en-US","en-US":{"titleName":"Example App"}}})",
         installed, error));
-    assert(installed.content_version == "01.000.350" && installed.name == "ProsperoLight");
+    assert(installed.content_version == "01.000.350" && installed.name == "Example App");
     assert(!parse_installed(
-        R"({"titleId":"PPSA99002","contentVersion":"1.000.35","localizedParameters":{"defaultLanguage":"en-US","en-US":{"titleName":"ProsperoLight"}}})",
+        R"({"titleId":"PPSA01234","contentVersion":"1.000.35","localizedParameters":{"defaultLanguage":"en-US","en-US":{"titleName":"Example App"}}})",
         installed, error));
-    Receipt plain{"PPSA99002", "/data/homebrew",     "1.000.350",
+    Receipt plain{"PPSA01234", "/data/homebrew",     "1.000.350",
                   "1.000.350", std::string(64, 'a'), "now"};
     Receipt read_back;
     assert(parse_receipt(format_receipt(plain), read_back, error) &&
