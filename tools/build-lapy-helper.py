@@ -12,6 +12,7 @@ from pathlib import Path
 import re
 import shutil
 import subprocess
+import tarfile
 import tempfile
 import urllib.request
 import zipfile
@@ -21,9 +22,16 @@ ROOT = Path(__file__).resolve().parents[1]
 CACHE = ROOT / ".deps/lapy"
 LAPY_COMMIT = "57fcc19b7f57e46c823d6f2a6c6233ebf3288079"
 LAPY = CACHE / f"PS5-Lapy-JB-Daemon-{LAPY_COMMIT[:7]}"
-SDK = CACHE / "ps5-payload-sdk-v0.42"
-SDK_URL = "https://github.com/ps5-payload-dev/sdk/releases/download/v0.42/ps5-payload-sdk.zip"
-SDK_SHA256 = "8cfbc7cd5811e719eb4f0c47eea668d3dc7b40bc8ab11c4a5031d40c23ec02da"
+SDK_VERSION = "v0.50"
+SDK = CACHE / f"ps5-payload-sdk-{SDK_VERSION}"
+SDK_URL = (
+    f"https://github.com/ps5-payload-dev/sdk/releases/download/{SDK_VERSION}/"
+    "ps5-payload-sdk.zip"
+)
+SDK_SHA256 = "2993a69e52fea04a32bf1753318fc60b3f918ab635bdf946870e7d1849557bb2"
+SDK_CRT_COMMIT = "6dfb63e80473652badecb1bbe56897a884fd0733"
+SDK_CRT_URL = f"https://github.com/ps5-payload-dev/sdk/archive/{SDK_CRT_COMMIT}.tar.gz"
+SDK_CRT_SHA256 = "13162abb942c5b08e70b7b08f621f7c783f4c08283c738af61bb568435da32a6"
 PS5LOG = CACHE / "ps5log-1ae1f918"
 PS5LOG_URL = (
     "https://raw.githubusercontent.com/mpereiraesaa/ps5-agc-gears/"
@@ -88,7 +96,7 @@ def fetch_sdk():
         return
     if SDK.exists():
         raise RuntimeError(f"{SDK} is incomplete or does not match the pinned archive")
-    archive = CACHE / "ps5-payload-sdk-v0.42.zip"
+    archive = CACHE / f"ps5-payload-sdk-{SDK_VERSION}.zip"
     download(SDK_URL, archive, SDK_SHA256)
     staging = Path(tempfile.mkdtemp(prefix="lapy-sdk-", dir=CACHE))
     try:
@@ -117,6 +125,69 @@ def fetch_sdk():
             shutil.rmtree(staging)
 
 
+def rebuild_sdk_crt(sdk):
+    """Replace the v0.50 CRT objects with the 14.23-capable ones.
+
+    The latest SDK release (v0.50) predates 14.23 support. Its only follow-up
+    commit (6dfb63e8) adds the 14.23 kernel offsets to crt/kernel.c, which is
+    linked into crt1.o. Build those CRT objects with the SDK's own toolchain
+    until a release archive includes the commit.
+    """
+    stamp = sdk / ".crt-commit"
+    if stamp.is_file() and stamp.read_text().strip() == SDK_CRT_COMMIT:
+        return
+    archive = CACHE / f"ps5-payload-sdk-{SDK_CRT_COMMIT[:8]}-crt.tar.gz"
+    download(SDK_CRT_URL, archive, SDK_CRT_SHA256)
+    staging = Path(tempfile.mkdtemp(prefix="lapy-sdk-crt-", dir=CACHE))
+    try:
+        with tarfile.open(archive, "r:gz") as source:
+            for member in source.getmembers():
+                parts = Path(member.name).parts
+                # Archive root is ps5-payload-dev-sdk-<commit>/; keep crt/ files only.
+                if len(parts) != 3 or parts[1] != "crt" or not member.isfile():
+                    continue
+                if parts[2] in ("", ".", "..") or "/" in parts[2]:
+                    raise RuntimeError(f"unexpected SDK CRT archive path: {member.name}")
+                (staging / parts[2]).write_bytes(source.extractfile(member).read())
+
+        compiler = sdk / "bin/clang"
+        archiver = sdk / "bin/llvm-ar"
+        linker = sdk / "bin/ld.lld"
+        common = [
+            "-c", "-ffreestanding", "-fno-builtin", "-nostdlib", "-fPIC",
+            "-target", "x86_64-sie-ps5", "-fno-plt", "-fno-stack-protector",
+            "-femulated-tls", "-fvisibility-nodllstorageclass=default", "-Wall", "-Werror",
+            "-fms-extensions", "-Wno-microsoft-anon-tag", "-O1",
+            "-isysroot", str(sdk), "-isystem", str(sdk / "target/include"),
+        ]
+        objects = []
+        for path in sorted(staging.iterdir()):
+            if path.suffix not in (".c", ".S"):
+                continue
+            obj = path.with_suffix(".o")
+            flags = [str(compiler), *common]
+            if path.suffix == ".S":
+                flags.append("-masm=intel")
+            subprocess.run([*flags, "-o", str(obj), str(path)], check=True)
+            objects.append(str(obj))
+        if not objects:
+            raise RuntimeError("SDK CRT source archive contained no sources")
+
+        crt1 = staging / "crt1.o"
+        subprocess.run([str(linker), "-m", "elf_x86_64", "-r", "-o", str(crt1), *objects],
+                       check=True)
+        library = sdk / "target/lib"
+        shutil.copy2(crt1, library / "crt1.o")
+        for name in ("crti", "crtn", "crtbegin", "crtend", "crtbeginS", "crtendS"):
+            empty = staging / f"{name}.o"
+            subprocess.run([str(archiver), "-rsc", str(empty)], check=True)
+            shutil.copy2(empty, library / f"{name}.o")
+        stamp.write_text(SDK_CRT_COMMIT + "\n")
+    finally:
+        if staging.exists():
+            shutil.rmtree(staging)
+
+
 def fetch_ps5log():
     header = PS5LOG / "ps5log.h"
     download(PS5LOG_URL, header, PS5LOG_SHA256)
@@ -132,6 +203,7 @@ def main():
 
     fetch_lapy()
     fetch_sdk()
+    rebuild_sdk_crt(SDK)
     fetch_ps5log()
     environment = os.environ.copy()
     environment.update(PS5_PAYLOAD_SDK=str(SDK), LOGGING_CLIENT=str(PS5LOG))
