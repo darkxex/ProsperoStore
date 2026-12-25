@@ -88,11 +88,17 @@ int main()
     for (const char *name : {"dejavu-sans-mono", "press-start-2p", "patrick-hand"})
         expect(draws(load(name), "R\u00e9gie5"), std::string(name) + " draws an accented name");
 
-    // The Chinese sentences added after the language was first baked use these characters.
-    for (const char *name :
-         {"noto-sans-sc-regular", "noto-sans-sc-semibold", "noto-sans-sc-medium"})
-        expect(draws(load(name), "\u526f\u63a5\u6458\u8fde\u901f"),
-               std::string(name) + " draws the Chinese update glyphs");
+    // The Chinese face carries all of GB2312 as well as the store's own sentences, so new
+    // translations and Chinese an app's developer writes draw without a question mark.
+    const hui::gfx::Font chinese = load("noto-sans-sc-regular");
+    expect(draws(chinese, "\u7b80\u4ecb \u6682\u505c \u4e8c\u7ef4\u7801 \u89c6\u56fe "
+                          "\u6807\u7b7e\u9875 \u6d4f\u89c8\u5668 \u526f\u63a5\u6458\u8fde\u901f"),
+           "noto-sans-sc-regular draws the Chinese UI glyphs");
+    expect(
+        draws(chinese,
+              "\u65b0\u589e DLNA \u624b\u673a\u6295\u5c4f PS5 \u517c\u5bb9\u6027\u4fee\u590d\uff0c"
+              "\u4f18\u5316\u5f39\u5e55\u6e32\u67d3\u6027\u80fd\u3002"),
+        "noto-sans-sc-regular draws a Chinese description");
 
     std::puts("Font coverage checks passed.");
     return 0;

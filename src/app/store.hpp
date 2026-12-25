@@ -673,7 +673,8 @@ class Fonts
     {
         return japanese_loaded_;
     }
-    // The faces for Simplified Chinese (Noto Sans CJK SC, the same three faces), likewise.
+    // The face for Simplified Chinese (one full GB2312 Noto Sans CJK SC atlas shared by the
+    // regular, semibold and display roles), likewise.
     bool load_chinese(hui::gfx::Renderer &renderer, const std::string &assets);
     bool has_chinese() const
     {
@@ -696,7 +697,7 @@ class Fonts
   private:
     hui::gfx::Font faces_[6];
     hui::gfx::Font japanese_faces_[3];
-    hui::gfx::Font chinese_faces_[3];
+    hui::gfx::Font chinese_face_;
     bool japanese_loaded_ = false;
     bool chinese_loaded_ = false;
 };
