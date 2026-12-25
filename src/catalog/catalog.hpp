@@ -24,7 +24,12 @@ bool title_id(std::string_view value);
 // A catalog id: a title ID, or TITLEID-owner for an app that shares its title ID with another
 // (apps/PPSA01234-janedoe.json). The console only knows the title ID.
 bool record_id(std::string_view value);
+// A content version in its NN.NNN.NNN form (01.000.350).
 bool version(std::string_view value);
+// A content version as NN.NNN.NNN: a one-digit major (1.000.350) gains its leading zero, so the
+// two spellings are the same version. "" when the value is neither.
+std::string canonical_version(std::string_view value);
+// Both in either spelling; the versions are compared as NN.NNN.NNN.
 bool update_available(std::string_view installed, std::string_view available);
 // The catalog is published twice: on its own site, and as a mirror for networks that block that
 // site. Both are signed with the same keys; each has its own manifest, because the icon
@@ -32,6 +37,10 @@ bool update_available(std::string_view installed, std::string_view available);
 inline constexpr std::string_view kApi = "https://prosperostore.net/api/v1/";
 inline constexpr std::string_view kApiMirror = "https://darkxex.github.io/ps5-homebrew-catalog/";
 bool api_url(std::string_view url);
+struct Entry;
+// The app's source repository when it is on a host the catalog knows (GitHub, GitLab, Codeberg):
+// what the app's page opens and its QR code holds. Empty otherwise.
+std::string_view source_link(const Entry &entry);
 // Where the store looks for its own newest release when the catalog can't be reached: GitHub's
 // answer for the project's latest published release, and nowhere it redirects to.
 inline constexpr std::string_view kSelfReleaseApi =
@@ -88,6 +97,10 @@ struct Entry
         return titleid.empty() ? id : titleid;
     }
     std::string version, content_version, format, icon, icon_hash, released, updated, large_icon;
+    // The app's own picture, a WebP behind it as the website shows it: its address and the SHA-256
+    // (64 hexadecimal characters) the signed catalog gives it. Both empty when the app has none, or
+    // from an older catalog.
+    std::string backdrop, backdrop_hash;
     std::string description, license, source, page, artifact, digest, release_notes;
     std::string added; // when the catalog first listed the app; empty from an older catalog
     // The app's shelf, one of the catalog's category keys; empty from an older catalog or for a

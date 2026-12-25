@@ -5,7 +5,7 @@
 // The layout of the file is in src/gfx/font_format.hpp. The store's own faces were baked the same
 // way: every glyph a distance field with `range` pixels of margin, 128 on the glyph's edge.
 //
-//   font-baker FONT OUT --size 56 --range 8 --chars TEXT_FILE [--keep OLD.huifont]
+//   font-baker FONT OUT --size 56 --range 8 --chars TEXT_FILE [--keep OLD.huifont] [--width N]
 //
 // The glyphs are ASCII, every character in TEXT_FILE (UTF-8) and, with --keep, every glyph OLD has
 // (so a face for one language also draws what the catalog writes in Latin letters). A character the
@@ -23,14 +23,17 @@
 // (Bold for the semibold face, keeping inter-semibold; Medium for the title face, keeping
 // montserrat-medium.) Bake them again when a Japanese sentence uses a character they lack.
 //
-// The Simplified Chinese faces (assets/fonts/noto-sans-sc-*.huifont) are Noto Sans CJK SC, from
-// the same repository (Sans/OTF/SimplifiedChinese), baked from the characters of the Simplified
-// Chinese column of src/core/i18n_strings.cpp with the same --keep faces:
+// The Simplified Chinese face (assets/fonts/noto-sans-sc-regular.huifont) is Noto Sans CJK SC,
+// from the same repository (Sans/OTF/SimplifiedChinese). All three Chinese font roles (regular,
+// semibold, display) share this one atlas. It is baked from the Chinese column of
+// src/core/i18n_strings.cpp plus every GB2312 character and punctuation, so that the store's own
+// sentences and any Chinese an app's developer writes draw without a question mark:
 //
+//   python3 tools/font-baker/chinese_chars.py > chinese.txt
 //   font-baker NotoSansCJKsc-Regular.otf assets/fonts/noto-sans-sc-regular.huifont --size 56 \
-//       --range 8 --chars chinese.txt --keep assets/fonts/inter-regular.huifont
+//       --range 8 --chars chinese.txt --keep assets/fonts/inter-regular.huifont --width 8192
 //
-// Bake them again when a Chinese sentence uses a character they lack.
+// Bake it again when a Chinese sentence uses a character it lacks.
 
 #define STB_TRUETYPE_IMPLEMENTATION
 #include "../../third_party/stb/stb_truetype.h"
@@ -235,12 +238,14 @@ int main(int argc, char **argv)
 {
     if (argc < 3)
     {
-        std::fprintf(stderr, "usage: font-baker FONT OUT --size N --range N --chars FILE [--keep OLD]\n");
+        std::fprintf(stderr,
+                     "usage: font-baker FONT OUT --size N --range N --chars FILE [--keep OLD] "
+                     "[--width N]\n");
         return 2;
     }
     const std::string font_path = argv[1], out_path = argv[2];
     float size = 56.0f;
-    int range = 8;
+    int range = 8, width = 2048;
     std::string chars_path, keep_path;
     for (int i = 3; i + 1 < argc; i += 2)
     {
@@ -249,6 +254,8 @@ int main(int argc, char **argv)
             size = static_cast<float>(std::atof(argv[i + 1]));
         else if (flag == "--range")
             range = std::atoi(argv[i + 1]);
+        else if (flag == "--width")
+            width = std::atoi(argv[i + 1]);
         else if (flag == "--chars")
             chars_path = argv[i + 1];
         else if (flag == "--keep")
@@ -312,8 +319,11 @@ int main(int argc, char **argv)
         baked.push_back(std::move(one));
     }
 
-    // Shelves, tallest first, in an atlas 2048 wide; a gap keeps one glyph's edge out of the next.
-    constexpr int kWidth = 2048, kGap = 2;
+    // Shelves, tallest first, in an atlas kWidth wide (--width, default 2048); a gap keeps one
+    // glyph's edge out of the next. A face with thousands of glyphs needs the wider atlas to stay
+    // inside the 16384 pixels a texture may be.
+    const int kWidth = width;
+    constexpr int kGap = 2;
     std::vector<std::size_t> order(baked.size());
     for (std::size_t i = 0; i < order.size(); ++i)
         order[i] = i;

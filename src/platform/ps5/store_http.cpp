@@ -152,7 +152,7 @@ Response request_once(const std::string &url, std::uint64_t limit, const Sink &s
         result = resources.http = sceHttpInit(resources.pool, resources.ssl, 4 * 1024 * 1024);
     if (result >= 0)
         result = resources.tmpl =
-            sceHttpCreateTemplate(resources.http, "ProsperoStore/01.000.121", 2, 0);
+            sceHttpCreateTemplate(resources.http, "ProsperoStore/01.000.124", 2, 0);
     if (result >= 0)
         result = sceHttpSetAutoRedirect(resources.tmpl, 0);
     if (result >= 0)
@@ -194,6 +194,12 @@ Response request_once(const std::string &url, std::uint64_t limit, const Sink &s
     std::vector<char> buffer(64 * 1024);
     while (result >= 0 && out.status == 200 && !control.cancelled.load())
     {
+        // Held back by the player: nothing is read until it is lifted or the job is cancelled.
+        if (control.paused.load())
+        {
+            usleep(100 * 1000);
+            continue;
+        }
         const auto wanted =
             static_cast<std::size_t>(std::min<std::uint64_t>(buffer.size(), limit - out.bytes + 1));
         const int got = sceHttpReadData(resources.request, buffer.data(), wanted);

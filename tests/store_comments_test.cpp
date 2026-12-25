@@ -71,7 +71,7 @@ static void check_addresses()
     for (const char *url : {
              "https://raw.githubusercontent.com/darkxex/ps5-homebrew-catalog/main/v1/"
              "index.json",
-             "https://raw.githubusercontent.com/blackbearreloaded/other/comments-data/v1/"
+             "https://raw.githubusercontent.com/blackbearrevived/other/comments-data/v1/"
              "index.json",
              "https://raw.githubusercontent.com/someone/ps5-homebrew-catalog/comments-data/v1/"
              "index.json",

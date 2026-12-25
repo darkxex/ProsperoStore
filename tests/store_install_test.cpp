@@ -675,6 +675,30 @@ void check_quick_update(const fs::path &base)
     assert(result.kept_at.empty() && !fs::exists(f.work / "previous" / kId));
 }
 
+// An app whose param.json writes its version without the leading zero (1.000.350) installs and
+// updates: the store reads it as 01.000.350 and compares it with versions in either spelling.
+void check_one_digit_major(const fs::path &base)
+{
+    Fixture f(base, "one-digit-major");
+    assert(f.apply(f.request("01.000.110")).ok && f.managed() == "01.000.110");
+    auto request = f.request("1.000.350");
+    request.entry.content_version = "01.000.350"; // as the catalog parser hands it over
+    auto result = f.apply(request);
+    assert(result.ok && result.operation == "update" && result.version == "01.000.350");
+    assert(get(f.target() / "sce_sys/param.json") == metadata(kId, "1.000.350"));
+    assert(f.managed() == "01.000.350" && f.settled());
+    // The same version in the other spelling is not an update.
+    result = f.apply(f.request("01.000.350"));
+    assert(!result.ok && f.managed() == "01.000.350");
+    result = f.apply(f.request("1.000.360"));
+    assert(result.ok && result.version == "01.000.360" && f.managed() == "01.000.360");
+    // A fresh install of such an app, too.
+    assert(f.uninstall().ok);
+    result = f.apply(f.request("1.000.360"));
+    assert(result.ok && result.operation == "install" && result.version == "01.000.360");
+    assert(f.managed() == "01.000.360" && f.settled());
+}
+
 // Legacy Eden data must remain discoverable across clean and quick updates.
 void check_eden_migration(const fs::path &base, bool overwrite)
 {
@@ -1343,6 +1367,7 @@ int main(int argc, char **argv)
     check_running(root);
     check_transactions(root);
     check_quick_update(root);
+    check_one_digit_major(root);
     check_eden_migration(root / "eden-clean", false);
     check_eden_migration(root / "eden-quick", true);
     check_self_update(root);

@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "catalog/catalog.hpp"
+#include <array>
 #include "third_party/monocypher/monocypher-ed25519.h"
 #include "third_party/picosha2/picosha2.h"
 #include "third_party/yyjson/yyjson.h"
@@ -165,7 +166,8 @@ bool read_entry(yyjson_val *value, Entry &entry, bool detail)
         return false;
     if (!entry.large_icon.empty() && !api_url(entry.large_icon))
         return false;
-    if (!entry.content_version.empty() && !version(entry.content_version))
+    if (!entry.content_version.empty() &&
+        (entry.content_version = canonical_version(entry.content_version)).empty())
         return false;
     auto *size = yyjson_obj_get(value, "size");
     if (size && !yyjson_is_null(size))
@@ -189,6 +191,24 @@ bool read_entry(yyjson_val *value, Entry &entry, bool detail)
         if (std::all_of(name.begin(), name.end(), account_char))
             entry.owner = std::string(name);
     }
+    // Optional, like the owner: a value this version does not understand leaves it out, never a
+    // reason to refuse the app.
+    entry.backdrop.clear();
+    entry.backdrop_hash.clear();
+    if (auto *picture = yyjson_obj_get(value, "backdrop"),
+        *digest = yyjson_obj_get(value, "backdrop_hash");
+        picture && digest && yyjson_is_str(picture) && yyjson_is_str(digest) &&
+        yyjson_get_len(picture) <= 512 && yyjson_get_len(digest) == 64)
+    {
+        std::string link(yyjson_get_str(picture), yyjson_get_len(picture));
+        std::string hash(yyjson_get_str(digest), yyjson_get_len(digest));
+        std::array<std::uint8_t, 32> bytes{};
+        if (api_url(link) && hex_bytes(hash, bytes))
+        {
+            entry.backdrop = std::move(link);
+            entry.backdrop_hash = std::move(hash);
+        }
+    }
     entry.downloads.reset();
     if (auto *downloads = yyjson_obj_get(value, "downloads");
         downloads && yyjson_is_uint(downloads) && yyjson_get_uint(downloads) <= 1000000000000ull)
@@ -196,8 +216,8 @@ bool read_entry(yyjson_val *value, Entry &entry, bool detail)
     entry.sandbox = known_word(value, "sandbox", {"stays", "leaves", "unclear"});
     entry.category =
         known_word(value, "category",
-                   {"console-ports", "pc-ports", "homebrew-games", "emulators", "streaming",
-                    "video", "music", "ai", "utilities", "tools", "showcases"});
+                   {"store", "console-ports", "pc-ports", "homebrew-games", "emulators",
+                    "streaming", "video", "music", "ai", "utilities", "tools", "showcases"});
     // The index carries the short description too, which the search reads. A shape or a length
     // this version does not expect leaves it empty, never a reason to refuse the app.
     entry.description.clear();
@@ -272,6 +292,16 @@ std::string developer_link(const Entry &entry, bool &support)
     return {};
 }
 
+std::string_view source_link(const Entry &entry)
+{
+    const std::string_view source = entry.source;
+    for (const std::string_view site :
+         {"https://github.com/", "https://gitlab.com/", "https://codeberg.org/"})
+        if (source.starts_with(site) && source.size() > site.size() && api_url(source))
+            return source;
+    return {};
+}
+
 bool record_id(std::string_view value)
 {
     if (value.size() == 9)
@@ -302,9 +332,16 @@ bool version(std::string_view value)
     return true;
 }
 
+std::string canonical_version(std::string_view value)
+{
+    std::string out = value.size() == 9 ? "0" + std::string(value) : std::string(value);
+    return version(out) ? out : std::string();
+}
+
 bool update_available(std::string_view installed, std::string_view available)
 {
-    return version(installed) && version(available) && available > installed;
+    const std::string from = canonical_version(installed), to = canonical_version(available);
+    return !from.empty() && !to.empty() && to > from;
 }
 
 bool api_url(std::string_view url)
@@ -758,7 +795,7 @@ bool parse_installed(std::string_view body, Entry &out, std::string &error)
     Entry candidate;
     if (!root || !field(root, "titleId", candidate.id, 9, true) || !title_id(candidate.id) ||
         !field(root, "contentVersion", candidate.content_version, 10, true) ||
-        !version(candidate.content_version))
+        (candidate.content_version = canonical_version(candidate.content_version)).empty())
         return false;
     auto *localized = yyjson_obj_get(root, "localizedParameters");
     if (localized && !yyjson_is_obj(localized))
@@ -790,7 +827,7 @@ bool parse_receipt(std::string_view body, Receipt &out, std::string &error)
     if (!root || !field(root, "titleId", candidate.id, 9, true) || !title_id(candidate.id) ||
         !field(root, "location", candidate.location, 1023, true) ||
         !field(root, "contentVersion", candidate.content_version, 10, true) ||
-        !version(candidate.content_version) ||
+        (candidate.content_version = canonical_version(candidate.content_version)).empty() ||
         !field(root, "releaseTag", candidate.release_tag, 128, true) ||
         !field(root, "sha256", candidate.digest, 64, true) ||
         !hex_bytes(candidate.digest, digest) ||
@@ -858,7 +895,8 @@ bool parse_journal(std::string_view body, Journal &out, std::string &error)
         !field(root, "titleId", candidate.id, 9, true) || !title_id(candidate.id) ||
         !field(root, "location", candidate.location, 1023, true) ||
         !field(root, "contentVersion", candidate.content_version, 10) ||
-        (!candidate.content_version.empty() && !version(candidate.content_version)) ||
+        (!candidate.content_version.empty() &&
+         (candidate.content_version = canonical_version(candidate.content_version)).empty()) ||
         !field(root, "releaseTag", candidate.release_tag, 128) ||
         !field(root, "sha256", candidate.digest, 64) ||
         (!candidate.digest.empty() && !hex_bytes(candidate.digest, digest)) ||
@@ -923,7 +961,7 @@ bool parse_versions(std::string_view body, std::map<std::string, std::string> &o
                 std::string content;
                 if (!record_id(id) || !yyjson_is_obj(value) ||
                     !field(value, "content_version", content, 10) ||
-                    (!content.empty() && !version(content)))
+                    (!content.empty() && (content = canonical_version(content)).empty()))
                     return false;
                 versions.emplace(id, content);
             }

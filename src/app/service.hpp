@@ -24,6 +24,8 @@ struct Update
         catalog,
         detail,
         icon,
+        backdrop, // an app's own picture: entry.id and image (decoded WebP), checked against the
+                  // catalog
         qr,
         inventory,
         notice,       // message is its title, detail its body
@@ -62,6 +64,7 @@ struct JobView
     install::Phase phase = install::Phase::idle;
     std::uint64_t done = 0, total = 0;
     std::vector<std::string> waiting; // titles queued behind it
+    bool paused = false;              // its download is held back
 };
 class Service
 {
@@ -108,6 +111,9 @@ class Service
             likes_stale_ = true;
     }
     bool request_icons(const std::vector<std::string> &ids);
+    // The apps' own pictures, if the catalog lists them: the one in focus or open first, then its
+    // neighbours. Only the latest list counts. Never blocks: false means "ask again next frame".
+    bool request_backdrops(const std::vector<std::string> &ids);
     void report_frames(std::string report);
     // Never block: false means "ask again next frame" (or the queue is full).
     // location is the scanned folder that holds, or will hold, the app's folder.
@@ -126,6 +132,14 @@ class Service
     // start() when settings can be kept although the store has no folder of its own.
     std::string settings_file;
     bool cancel_job(const std::string &id);
+    // Whether an update keeps the previous version's folder (Settings::keep_previous).
+    void keep_previous(bool on)
+    {
+        keep_previous_ = on;
+    }
+    // Holds back, or lets go on, the download of the running job; false when it is not that
+    // job or the lock is busy (ask again).
+    bool pause_job(const std::string &id, bool paused);
     bool job(JobView &view);
     // The titles running now, refreshed every two seconds by the installer's
     // worker. known is false while the console's sandbox folder can't be listed.
@@ -179,6 +193,7 @@ class Service
     std::vector<Update> updates_;
     std::string detail_;
     std::vector<std::string> icons_;
+    std::vector<std::string> backdrop_ids_;
     std::vector<catalog::Entry> entries_;
     std::map<std::string, std::string> versions_;
     std::deque<Job> jobs_;
@@ -192,5 +207,6 @@ class Service
     std::string settings_;
     bool settings_pending_ = false;
     std::atomic<bool> comments_{false}, likes_stale_{false};
+    std::atomic<bool> keep_previous_{true};
 };
 } // namespace store

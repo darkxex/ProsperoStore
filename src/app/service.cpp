@@ -20,6 +20,7 @@
 #include "system/worker_launch.hpp"
 #endif
 #include "install/files.hpp"
+#include "catalog/backdrops.hpp"
 #include "catalog/icons.hpp"
 #include <algorithm>
 #include <cstdio>
@@ -109,6 +110,16 @@ bool Service::request_icons(const std::vector<std::string> &ids)
     if (!lock.owns_lock())
         return false;
     icons_ = ids;
+    return true;
+}
+bool Service::request_backdrops(const std::vector<std::string> &ids)
+{
+    if (ids.size() > 8)
+        return false;
+    std::unique_lock lock(mutex_, std::try_to_lock);
+    if (!lock.owns_lock())
+        return false;
+    backdrop_ids_ = ids;
     return true;
 }
 void Service::publish(Update update)
@@ -308,7 +319,20 @@ bool Service::cancel_job(const std::string &id)
         return false;
     std::erase_if(jobs_, [&](const Job &job) { return job.entry.id == id; });
     if (job_id_ == id)
+    {
         job_control_.cancelled = true; // The transfer and the unpacking both watch it.
+        job_control_.paused = false;
+    }
+    return true;
+}
+
+bool Service::pause_job(const std::string &id, bool paused)
+{
+    std::unique_lock lock(mutex_, std::try_to_lock);
+    if (!lock.owns_lock())
+        return false;
+    if (job_id_ == id)
+        job_control_.paused = paused;
     return true;
 }
 
@@ -327,6 +351,7 @@ bool Service::job(JobView &view)
     view.phase = static_cast<install::Phase>(progress_.phase.load());
     view.done = progress_.done.load();
     view.total = progress_.total.load();
+    view.paused = job_control_.paused.load();
     view.waiting.clear();
     for (const auto &job : jobs_)
         view.waiting.push_back(job.entry.id);
@@ -511,6 +536,7 @@ void Service::run_installer()
                 minimum = listed == versions_.end() ? std::string{} : listed->second;
                 // A cancel belongs to the job it was asked for, never to the next one.
                 job_control_.cancelled = control_.cancelled.load();
+                job_control_.paused = false;
                 progress_.phase = static_cast<int>(install::Phase::idle);
                 progress_.done = 0;
                 progress_.total = 0;
@@ -569,7 +595,7 @@ void Service::run_installer()
             result = install::apply(environment,
                                     {job.entry, job.location, minimum,
                                      job.entry.console_id() == environment.self, job.replace,
-                                     job.overwrite},
+                                     job.overwrite, keep_previous_.load()},
                                     job_control_, progress_);
         hui::sys::log("[STORE] job id=%s operation=%s ok=%d version=%s error=%s %s",
                       job.entry.id.c_str(), result.operation.c_str(), result.ok,
@@ -996,7 +1022,11 @@ void Service::run()
             else
                 result.entry.id = id;
             const bool verified_detail = result.kind == Update::Kind::detail;
-            const auto page = result.entry.page;
+            // The QR code holds the app's source repository when it has one on a known host,
+            // else its catalog page.
+            const std::string page = catalog::source_link(result.entry).empty()
+                                         ? result.entry.page
+                                         : std::string(catalog::source_link(result.entry));
             publish(std::move(result));
             if (verified_detail)
             {
@@ -1077,7 +1107,8 @@ void *Service::icon_entry(void *self)
 void Service::load_icons()
 {
     catalog::Icons artwork(root_.empty() ? "" : root_ + "/cache/icons");
-    std::set<std::string> failed_icons;
+    catalog::Backdrops pictures(root_.empty() ? "" : root_ + "/cache/backdrops");
+    std::set<std::string> failed_icons, failed_backdrops;
     std::uint64_t failure_generation = 0;
     // A picture just delivered is asked for again until the frame loop has
     // uploaded it: it is not read and decoded a second time for that.
@@ -1152,8 +1183,50 @@ void Service::load_icons()
             else if (online)
                 failed_icons.insert(key);
         }
+        // The app in focus has the thread's spare time: its own picture, from the cache or the
+        // catalog's host, checked against the hash the signed catalog gives it.
         if (entry.id.empty())
-            hui::sys::sleep_us(10000);
+        {
+            catalog::Entry wanted;
+            std::uint64_t picture_generation = 0;
+            bool picture_online = false;
+            {
+                std::lock_guard lock(mutex_);
+                if (!backdrop_ids_.empty())
+                {
+                    const auto found =
+                        std::find_if(entries_.begin(), entries_.end(), [&](const auto &item)
+                                     { return item.id == backdrop_ids_.front(); });
+                    if (found != entries_.end())
+                        wanted = *found;
+                    backdrop_ids_.erase(backdrop_ids_.begin());
+                    picture_generation = generation_;
+                    picture_online = online_;
+                }
+            }
+            const auto picture = catalog::Backdrops::key(wanted);
+            if (!picture.empty() && !failed_backdrops.contains(picture))
+            {
+                Update result;
+                result.kind = Update::Kind::backdrop;
+                result.entry.id = wanted.id;
+                result.generation = picture_generation;
+                bool loaded = pictures.cached(wanted, result.image);
+                if (!loaded && picture_online)
+                {
+                    std::string encoded;
+                    const auto response = net::fetch(wanted.backdrop, net::Purpose::catalog,
+                                                     8u << 20, encoded, icon_control_);
+                    loaded = response.ok() && pictures.store(wanted, encoded, result.image);
+                }
+                if (loaded)
+                    publish(std::move(result));
+                else if (picture_online)
+                    failed_backdrops.insert(picture);
+            }
+            else
+                hui::sys::sleep_us(10000);
+        }
     }
 }
 } // namespace store

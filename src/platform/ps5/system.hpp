@@ -21,6 +21,10 @@ bool hide_splash_screen();
 
 void sleep_us(std::uint32_t microseconds);
 
+// Opens an https address in the console's web browser (the store stays open behind it). False
+// when the system refuses.
+bool open_browser(const char *url);
+
 // The language the console is set to (SCE_SYSTEM_SERVICE_PARAM_ID_LANG: 0 Japanese, 1 American
 // English, 2 French, 3 Spanish ...), or 1 when it cannot be read.
 int language_id();

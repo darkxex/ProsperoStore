@@ -13,7 +13,8 @@
 
 #include <string.h>
 
-/* Content versions: NN.NNN.NNN, compared as three numbers. */
+/* Content versions: N.NNN.NNN or NN.NNN.NNN, compared as three numbers, so
+   1.000.010 and 01.000.010 are the same version. */
 
 int update_check_version_parse(const char *text, unsigned parts[3])
 {
@@ -21,12 +22,15 @@ int update_check_version_parse(const char *text, unsigned parts[3])
     unsigned values[3] = {0, 0, 0};
     unsigned field = 0;
     size_t i;
+    const char *pattern;
     if (text == NULL)
         return 0;
-    for (i = 0; shape[i] != '\0'; ++i)
+    /* A one-digit major (1.000.010) is the same shape without its first digit. */
+    pattern = text[0] != '\0' && text[1] == '.' ? shape + 1 : shape;
+    for (i = 0; pattern[i] != '\0'; ++i)
     {
         const char c = text[i];
-        if (shape[i] == '.')
+        if (pattern[i] == '.')
         {
             if (c != '.')
                 return 0;

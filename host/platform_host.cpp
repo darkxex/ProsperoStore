@@ -42,6 +42,11 @@ int language_id()
     return chosen ? std::atoi(chosen) : 1;
 }
 
+bool open_browser(const char *)
+{
+    return false; // the host has no console browser
+}
+
 void sleep_us(std::uint32_t microseconds)
 {
     usleep(microseconds);

@@ -57,6 +57,8 @@ struct App
     bool ambient = false; // the background was made from the icon (make_ambient)
     hui::gfx::Color accent = hui::gfx::Color::rgb(0x42358f);
     std::uint64_t size = 0;
+    bool backdrop = false;     // the catalog lists the app's own picture (a WebP) for it
+    std::uint32_t picture = 0; // that picture, once loaded: shown only on the app's page
     // From the catalog's index: the GitHub account the developer is grouped under (empty when the
     // catalog doesn't say), and how many times GitHub has served the release file (unset: unknown).
     std::string owner = {};
@@ -85,7 +87,9 @@ struct Order
         install, // or update: the engine decides from what is on disk
         uninstall,
         adopt, // take over an app that was installed by hand
-        cancel
+        cancel,
+        pause, // hold back the running download
+        resume // let it go on
     } kind = Kind::none;
     catalog::Entry entry; // install: the app's verified detail record
     std::string id, location;
@@ -108,6 +112,8 @@ struct Settings
     bool music = true; // the song under the store; off keeps only the interface sounds
     bool vibration = true;
     bool reduce_motion = false; // no drifting, floating or sliding: things fade instead
+    bool list_view = false;     // the grids are lists: one app a row, with its facts
+    bool keep_previous = true;  // an update keeps the old folder in the store's "previous" one
     // Records what the store does at each step, for a report: shown in About, written to
     // /data/prosperostore/debug-trace.txt (or a USB drive) and the kernel log.
     bool debug_log = false;
@@ -147,6 +153,7 @@ struct Activity
     int phase = 0;  // install::Phase
     std::uint64_t done = 0, total = 0;
     std::vector<std::string> waiting;
+    bool paused = false; // the running download is held back
 };
 
 // The layout follows the UI library's "Storefront" design: a featured banner,
@@ -177,6 +184,15 @@ class Screen
     // "Like or comment" on an app's page (Touchpad): a code for its discussion on GitHub.
     // The frame loop turns the pending address into the code.
     std::string pending_discussion_link;
+    // "Open page" on an app's page (L3): the address the frame loop opens in the console's
+    // browser, the one the page's QR code holds.
+    std::string pending_browser_url;
+    // The app whose own picture the catalog should be asked for: the one in focus for a moment, or
+    // open. The frame loop hands it to the service and clears it.
+    std::vector<std::string> pending_backdrops;
+    // The system refused to open pending_browser_url: for a discussion the code is the way (the
+    // page shows it), for anything else a notice says so.
+    void browser_failed();
     void set_discussion_qr(std::string link, std::uint32_t texture, int width)
     {
         discussion_qr_link_ = std::move(link);
@@ -375,6 +391,7 @@ class Screen
         bool armed = false;     // the button can be pressed now
         bool uninstall = false; // Square uninstalls (the primary is Update)
         bool busy = false;      // a transaction for this app is running or queued
+        bool cancel = false;    // Square cancels it (the primary is Pause or Resume, or none)
         int tone = 0;           // 0 ink, 1 accent, 2 installed
         float progress = -1.0f; // 0..1 while a measurable phase runs
     };
@@ -425,11 +442,19 @@ class Screen
     void draw_sort_label(const hui::ui::Fonts &fonts, float right, float y);
     void draw_section_header(const hui::ui::Fonts &fonts);
     void draw_tile(const hui::ui::Fonts &fonts, int index, unsigned layers);
+    void draw_row(const hui::ui::Fonts &fonts, int index, unsigned layers);
+    // The grids as lists (L3): one app a row, so the columns, the size of a card and the pitch
+    // of the rows are the list's. Discover keeps its shelves.
+    bool list_mode() const;
+    int columns() const;
+    float card_w() const;
+    float card_h() const;
+    float row_pitch() const;
     void rows_in_view(float scroll, int &first, int &last) const;
     const App *busy_app(float &progress, const char *&phase) const;
     void draw_grid(const hui::ui::Fonts &fonts);
     bool draw_art(hui::gfx::DrawList &list, int index, const hui::gfx::Rect &rect, float alpha,
-                  float radius) const;
+                  float radius, bool own = false) const;
     void draw_job_card(const hui::ui::Fonts &fonts, std::uint32_t glass);
     void draw_page(const hui::ui::Fonts &fonts, std::uint32_t glass);
     void update_panel(const hui::InputFrame &input, hui::ui::Feedback &feedback);
@@ -460,13 +485,30 @@ class Screen
     void draw_discussion(const hui::ui::Fonts &fonts, std::uint32_t glass);
     social::Index likes_;
     bool likes_known_ = false;
-    // Where "Comments (N)" is in the open page's article, or -1 when it has none.
+    // The open page's article is split in tabs: the description, what's new, the comments and
+    // the safety notes, each present only when the app has it. comments_block_ is 0 when the
+    // Comments tab exists, else -1.
+    enum Tab : int
+    {
+        tab_about,
+        tab_news,
+        tab_comments,
+        tab_safety
+    };
+    std::vector<int> detail_tabs_;
+    int detail_tab_ = tab_about;
+    std::string detail_tab_app_; // the app whose tab is shown: another app opens at the first
+    void select_tab(int tab);
+    std::vector<std::string> backdrop_asked_; // the pictures asked for while the page stayed open
+    hui::tween::Timer picture_fade_;          // the picture arriving on an open page
+    float tab_strip_ = -1.0f; // the height the article gave to the tabs when it was last laid out
     int comments_block_ = -1;
     bool at_comments_ = false;
     std::map<std::string, social::Thread> threads_;
     bool discussion_ = false;
     hui::tween::Spring discussion_value_;
     std::string discussion_link_, discussion_name_, discussion_qr_link_;
+    bool browser_is_discussion_ = false; // what pending_browser_url held when it was asked
     std::uint32_t discussion_qr_ = 0;
     int discussion_qr_width_ = 0;
 
@@ -631,7 +673,8 @@ class Fonts
     {
         return japanese_loaded_;
     }
-    // The faces for Simplified Chinese (Noto Sans CJK SC, the same three faces), likewise.
+    // The face for Simplified Chinese (one full GB2312 Noto Sans CJK SC atlas shared by the
+    // regular, semibold and display roles), likewise.
     bool load_chinese(hui::gfx::Renderer &renderer, const std::string &assets);
     bool has_chinese() const
     {
@@ -654,7 +697,7 @@ class Fonts
   private:
     hui::gfx::Font faces_[6];
     hui::gfx::Font japanese_faces_[3];
-    hui::gfx::Font chinese_faces_[3];
+    hui::gfx::Font chinese_face_;
     bool japanese_loaded_ = false;
     bool chinese_loaded_ = false;
 };

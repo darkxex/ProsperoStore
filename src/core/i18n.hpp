@@ -40,8 +40,8 @@ const char *code(Language language);        // "en", "es", "fr", "pt", "ja", "de
 const char *native_name(Language language); // as its speakers write it: "Español"
 bool parse_code(std::string_view text, Language *language);
 // Whether the store can show it now. Japanese and Chinese each need their font
-// (assets/fonts/noto-sans-jp-*.huifont, assets/fonts/noto-sans-sc-*.huifont): the program that
-// starts the store says whether the files are there.
+// (assets/fonts/noto-sans-jp-*.huifont, assets/fonts/noto-sans-sc-regular.huifont): the program
+// that starts the store says whether the files are there.
 bool available(Language language);
 void set_japanese_available(bool available);
 void set_chinese_available(bool available);

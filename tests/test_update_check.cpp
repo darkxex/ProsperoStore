@@ -77,8 +77,12 @@ void test_versions()
     unsigned parts[3] = {};
     CHECK(update_check_version_parse("01.000.070", parts) == 1);
     CHECK(parts[0] == 1 && parts[1] == 0 && parts[2] == 70);
-    for (const char *bad : {"", "1.000.070", "01.000.07", "01.000.0700", "01-000-070", "0a.000.070",
-                            "v01.000.070", "01.000.070 ", "0.10.0"})
+    // A one-digit major is the same version without its leading zero.
+    CHECK(update_check_version_parse("1.000.350", parts) == 1);
+    CHECK(parts[0] == 1 && parts[1] == 0 && parts[2] == 350);
+    for (const char *bad : {"", "1", "1.", "1.000.07", "1.000.0700", ".000.070", "01.000.07",
+                            "01.000.0700", "01-000-070", "0a.000.070", "v01.000.070", "v1.000.070",
+                            "01.000.070 ", "1.000.070 ", "0.10.0", "001.000.070"})
         CHECK(update_check_version_parse(bad, nullptr) == 0);
     CHECK(update_check_version_parse(nullptr, nullptr) == 0);
 
@@ -89,6 +93,9 @@ void test_versions()
     CHECK(update_check_version_compare("01.001.000", "01.000.999", &comparable) > 0 && comparable);
     CHECK(update_check_version_compare("01.000.070", "01.000.070", &comparable) == 0 && comparable);
     CHECK(update_check_version_compare("0.10.0", "01.000.070", &comparable) == 0 && !comparable);
+    CHECK(update_check_version_compare("1.000.070", "01.000.070", &comparable) == 0 && comparable);
+    CHECK(update_check_version_compare("1.000.350", "01.000.110", &comparable) > 0 && comparable);
+    CHECK(update_check_version_compare("9.999.999", "10.000.000", &comparable) < 0 && comparable);
 }
 
 void test_url()

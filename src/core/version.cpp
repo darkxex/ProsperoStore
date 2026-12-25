@@ -23,8 +23,9 @@ std::string content_version(std::string_view param_json)
     const std::size_t close = param_json.find('"', open + 1);
     if (close == std::string_view::npos)
         return {};
-    const std::string_view value = param_json.substr(open + 1, close - open - 1);
-    // NN.NNN.NNN, as the build and release tooling require.
+    const std::string_view text = param_json.substr(open + 1, close - open - 1);
+    // NN.NNN.NNN; a one-digit major (1.000.350) is the same version and gains its leading zero.
+    const std::string value = text.size() == 9 ? "0" + std::string(text) : std::string(text);
     if (value.size() != 10 || value[2] != '.' || value[6] != '.')
         return {};
     for (std::size_t i = 0; i < value.size(); ++i)
@@ -32,7 +33,7 @@ std::string content_version(std::string_view param_json)
         if (i != 2 && i != 6 && std::isdigit(static_cast<unsigned char>(value[i])) == 0)
             return {};
     }
-    return std::string(value);
+    return value;
 }
 
 std::string read_content_version(const std::string &path)
