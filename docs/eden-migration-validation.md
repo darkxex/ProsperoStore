@@ -64,7 +64,7 @@ installed, run:
 PS5_PAYLOAD_SDK=/path/to/ps5-payload-sdk bash tools/store-eden-console-test.sh
 ```
 
-Without the environment variable, the SDK defaults to `.deps/native/ps5-payload-sdk`.
+Without the environment variable, the script prepares and uses the Lapy helper's SDK (v0.50 with the CRT of commit `dfcd88c5`).
 The script builds and validates `build/console-migration-test/eden-migration-test.elf`.
 Send that ELF using the console's existing external ELF loader. The script only
 builds; it does not connect to or change a console.

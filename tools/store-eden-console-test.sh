@@ -5,7 +5,9 @@
 set -euo pipefail
 root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 cd "$root"
-sdk="${PS5_PAYLOAD_SDK:-$root/.deps/native/ps5-payload-sdk}"
+# A payload quits before main() on a firmware its SDK does not know, so the default is the
+# Lapy helper's SDK (up to 14.42), not the app's older one.
+sdk="${PS5_PAYLOAD_SDK:-$(python3 tools/build-lapy-helper.py --sdk)}"
 out="$root/build/console-migration-test"
 mkdir -p "$out"
 cxx="$sdk/bin/prospero-clang++"
