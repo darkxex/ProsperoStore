@@ -37,25 +37,31 @@ app: opengl system-keyboard-imports store-worker self-update-helper
 release-zip: app
 	@python3 tools/store-zip-modes.py dist/PPSA99000.zip
 
+# A payload quits before main() on a firmware its SDK does not know. The two below
+# are therefore built with the Lapy helper's SDK, not with the app's older one.
+.PHONY: helper-sdk
+helper-sdk:
+	@python3 tools/build-lapy-helper.py --sdk >/dev/null
+
 # The console limits how fast an app writes to its storage; this payload, sent
 # to the loader for each job, unpacks and removes apps at full speed.
 .PHONY: store-worker
-store-worker:
+store-worker: helper-sdk
 	@printf '%s\n' '==> [store-worker] Building the file worker'
-	@bash tools/setup-native-dependencies.sh >/dev/null
-	@$(MAKE) --no-print-directory -C helper \
-		PS5_PAYLOAD_SDK="$(abspath .deps/native/ps5-payload-sdk)" \
+	@sdk=$$(python3 tools/build-lapy-helper.py --sdk) && \
+	$(MAKE) --no-print-directory -C helper \
+		PS5_PAYLOAD_SDK="$$sdk" \
 		OUTPUT="$(abspath $(STORE_WORKER))"
 	@python3 tools/validate-loader-elf.py "$(STORE_WORKER)"
 
 # The boilerplate's self-update helper: sent to the loader when the store
 # updates itself, it swaps the store's files in place after the store closed.
 .PHONY: self-update-helper
-self-update-helper:
+self-update-helper: helper-sdk
 	@printf '%s\n' '==> [self-update] Building the update helper'
-	@bash tools/setup-native-dependencies.sh >/dev/null
-	@$(MAKE) --no-print-directory -s -C examples/self-update-helper \
-		PS5_PAYLOAD_SDK="$(abspath .deps/native/ps5-payload-sdk)" \
+	@sdk=$$(python3 tools/build-lapy-helper.py --sdk) && \
+	$(MAKE) --no-print-directory -s -C examples/self-update-helper \
+		PS5_PAYLOAD_SDK="$$sdk" \
 		ROOT="$(abspath src)" OUTPUT="$(abspath $(SELF_UPDATE_HELPER))"
 	@python3 tools/validate-loader-elf.py "$(SELF_UPDATE_HELPER)"
 
