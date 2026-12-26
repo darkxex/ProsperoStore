@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# ProsperoStore - Characters the Simplified Chinese font must cover.
+# Copyright (C) 2026 BlackBearReloaded
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Print the characters the Simplified Chinese face needs.
 
 That is the Chinese column of src/core/i18n_strings.cpp, the language's own name, and
