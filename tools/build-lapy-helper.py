@@ -196,9 +196,18 @@ def fetch_ps5log():
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("title")
-    parser.add_argument("output", type=Path)
+    parser.add_argument("--sdk", action="store_true",
+                        help="only prepare the helper's payload SDK and print its folder")
+    parser.add_argument("title", nargs="?")
+    parser.add_argument("output", type=Path, nargs="?")
     args = parser.parse_args()
+    if args.sdk:
+        fetch_sdk()
+        rebuild_sdk_crt(SDK)
+        print(SDK)
+        return
+    if args.title is None or args.output is None:
+        parser.error("a title and an output folder are required")
     if not re.fullmatch(r"PPSA[0-9]{5}", args.title):
         parser.error("title must use PPSA followed by five digits")
 
